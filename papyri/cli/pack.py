@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-_DEFAULT_DATA_DIR = Path("~/.papyri/data").expanduser()
+from papyri.config import data_dir as _DEFAULT_DATA_DIR
 
 
 def pack(

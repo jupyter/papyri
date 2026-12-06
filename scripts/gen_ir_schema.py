@@ -1,4 +1,4 @@
-#!/usr/bin/env python3.13
+#!/usr/bin/env python3
 """Generate viewer/src/lib/ir-schema.ts from papyri.nodes annotations.
 
 The viewer's IR stats panel uses this static schema to surface 0-counts for

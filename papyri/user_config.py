@@ -29,8 +29,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-# Canonical path — matches papyri/config.py's base_dir.
-USER_CONFIG_PATH = Path("~/.papyri/config.toml")
+from papyri.config import user_config_path
+
+USER_CONFIG_PATH = user_config_path
 
 
 @dataclass

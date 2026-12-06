@@ -1,4 +1,4 @@
-#!/usr/bin/env python3.13
+#!/usr/bin/env python3
 """Verify the hand-maintained TypeScript IR mirrors against papyri's nodes.
 
 Two TS files mirror the Python IR by hand and can drift silently — nothing
