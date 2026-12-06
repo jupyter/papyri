@@ -63,7 +63,7 @@ jobs:
             {
               "lib": "IPython",
               "repo": "https://github.com/ipython/ipython.git",
-              "tags": ["9.3.0","9.5.0","9.10.0","9.11.0","9.12.0","9.13.0", "main"],
+              "tags": ["9.3.0","9.5.0","9.10.0","9.11.0","9.12.0","9.13.0","9.19.1", "main"],
               "clone_dir": "IPython",
               "config": "examples/IPython.toml",
               "gen_flags": "",
@@ -73,7 +73,7 @@ jobs:
             {
               "lib": "numpy",
               "repo": "https://github.com/numpy/numpy.git",
-              "tags": ["v2.4.4", "v2.4.3", "v2.5.0.dev0"],
+              "tags": ["v2.4.4", "v2.5.5"],
               "clone_dir": "numpy",
               "config": "examples/numpy.toml",
               "install_cmd": "bash examples/build_numpy.sh \"$CLONE_DIR\"",
@@ -82,7 +82,7 @@ jobs:
             {
               "lib": "scipy",
               "repo": "https://github.com/scipy/scipy.git",
-              "tags": ["v1.18.0", "main"],
+              "tags": ["v1.18.1", "main"],
               "clone_dir": "scipy",
               "config": "examples/scipy.toml",
               "gen_flags": "--no-infer",
@@ -93,7 +93,7 @@ jobs:
             {
               "lib": "astropy",
               "repo": "https://github.com/astropy/astropy.git",
-              "tags": ["v7.0.1"],
+              "tags": ["v8.0.3"],
               "clone_dir": "astropy",
               "config": "examples/astropy.toml",
               "gen_flags": "",
@@ -103,7 +103,7 @@ jobs:
             {
               "lib": "traitlets",
               "repo": "https://github.com/ipython/traitlets.git",
-              "tags": ["v5.14.3", "main"],
+              "tags": ["v5.16.1", "main"],
               "clone_dir": "traitlets",
               "config": "examples/traitlets.toml",
               "gen_flags": "",
@@ -113,7 +113,7 @@ jobs:
             {
               "lib": "ipykernel",
               "repo": "https://github.com/ipython/ipykernel.git",
-              "tags": ["v7.3.0", "main"],
+              "tags": ["v7.4.0", "main"],
               "clone_dir": "ipykernel",
               "config": "examples/ipykernel.toml",
               "gen_flags": "",
@@ -153,7 +153,7 @@ jobs:
             {
               "lib": "scikit-image",
               "repo": "https://github.com/scikit-image/scikit-image.git",
-              "tags": ["main"],
+              "tags": ["v0.26.0", "main"],
               "clone_dir": "scikit-image",
               "config": "examples/skimage.toml",
               "gen_flags": "",
