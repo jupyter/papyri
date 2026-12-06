@@ -171,8 +171,10 @@ def debug(
     from rich.console import Console
     from rich.pretty import pprint as rich_pprint
 
-    from papyri.config import data_dir, ingest_dir
-    from papyri.graphstore import GraphStore, Key
+    # Ingested blobs are IngestedDoc (tag 4010); importing registers the tag.
+    import papyri.ingested_doc  # noqa: F401
+    from papyri.config import data_dir, ingest_db, ingest_dir
+    from papyri.graphstore import GraphStore, Key, StoreNotInitialisedError
     from papyri.nodes import encoder
 
     console = Console()
@@ -269,7 +271,11 @@ def debug(
         identifier = identifier[:-5]
 
     key = Key(module, version, kind, identifier)
-    store = GraphStore(ingest_dir, {})
+    try:
+        store = GraphStore(ingest_dir, ingest_db)
+    except StoreNotInitialisedError as e:
+        typer.echo(f"warning: no backrefs shown: {e}", err=True)
+        return
     backrefs = store.get_backref(key)
     if backrefs:
         console.print("\n[bold]Backrefs[/bold]")

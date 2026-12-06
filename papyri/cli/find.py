@@ -30,14 +30,10 @@ def find(
     $ papyri find Math
     """
     from papyri import node_base, nodes
-    from papyri.config import ingest_dir
-    from papyri.graphstore import GraphStore
+    from papyri.cli._common import open_store
     from papyri.ingested_doc import IngestedDoc
     from papyri.nodes import encoder
     from papyri.tree import TreeVisitor
-
-    store = GraphStore(ingest_dir, {})
-    items = list(store.glob((None, None, None, None)))
 
     node_type = getattr(
         nodes,
@@ -49,6 +45,9 @@ def find(
         typer.echo(f"no such node type: {node_name!r}", err=True)
         raise typer.Exit(1)
 
+    store = open_store()
+    items = list(store.glob((None, None, None, None)))
+    found = False
     visitor = TreeVisitor([node_type])
     for it in items:
         if it.kind in ("assets", "examples", "meta"):
@@ -56,10 +55,14 @@ def find(
         data = store.get(it)
         obj = encoder.decode(data)
         if not isinstance(obj, IngestedDoc):
-            typer.echo(f"SKIP {it}")
+            typer.echo(f"SKIP {it}", err=True)
             continue
-        for a in obj.arbitrary + list(obj.content.values()):
+        for a in [*obj.arbitrary, *obj.content.values()]:
             res = visitor.generic_visit(a)
             if res:
+                found = True
                 typer.echo(str(it))
                 typer.echo(str(res[node_type]))
+    if not found:
+        typer.echo(f"no {node_name} node found in any ingested document", err=True)
+        raise typer.Exit(1)

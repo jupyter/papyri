@@ -2,22 +2,32 @@
 import logging
 import sqlite3
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 log = logging.getLogger("papyri")
 
-# Expanduser is evaluated at module-import time so tests can monkeypatch HOME
-# afterwards without invalidating this path.
-GLOBAL_PATH = Path("~/.papyri/ingest/papyri.db").expanduser()
-
-# Applied to every connection, old or new.
+# Read-side tuning only: journal mode and sync policy belong to the writer
+# (the TS ingester).
 _PRAGMAS = [
-    "PRAGMA foreign_keys = 1",
-    "PRAGMA journal_mode = WAL",
-    "PRAGMA synchronous = NORMAL",
     "PRAGMA cache_size = -65536",
     "PRAGMA mmap_size = 268435456",
 ]
+
+
+class StoreNotInitialisedError(Exception):
+    """The graph DB does not exist yet, or has no schema.
+
+    The schema is owned by the TypeScript ingester, so the Python readers
+    never create it; nothing has been ingested until a bundle is uploaded.
+    """
+
+    def __init__(self, db: Path) -> None:
+        self.db = db
+        super().__init__(
+            f"no ingested documents: {db} does not exist or has no schema. "
+            "Upload a bundle first (`papyri upload` to a running viewer), or "
+            "point PAPYRI_INGEST_DIR / PAPYRI_INGEST_DB at the viewer's store."
+        )
 
 
 class Key(NamedTuple):
@@ -43,20 +53,32 @@ class GraphStore:
     which documents exist and which forward/back references connect them.
     """
 
-    def __init__(self, root: Path, link_finder: Any = None) -> None:
-        from .config import ensure_dirs
+    def __init__(self, root: Path, db: Path | None = None) -> None:
+        """Open the store rooted at ``root``.
 
-        ensure_dirs()
-        p = GLOBAL_PATH
-        log.debug("connecting to database %s", p)
-        self.conn = sqlite3.connect(str(p))
+        ``db`` defaults to ``root / "papyri.db"``, matching the viewer's
+        layout. Raises ``StoreNotInitialisedError`` when the DB file is
+        missing or the ingester has not created its schema yet.
+        """
+        assert isinstance(root, Path)
+        db = root / "papyri.db" if db is None else db
+        log.debug("connecting to database %s", db)
+        try:
+            # mode=rw: never create the file — the schema is the ingester's.
+            self.conn = sqlite3.connect(f"{db.resolve().as_uri()}?mode=rw", uri=True)
+        except sqlite3.OperationalError as e:
+            raise StoreNotInitialisedError(db) from e
         self.conn.row_factory = sqlite3.Row
+        has_nodes = self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='nodes'"
+        ).fetchone()
+        if has_nodes is None:
+            self.conn.close()
+            raise StoreNotInitialisedError(db)
         for pragma in _PRAGMAS:
             self.conn.execute(pragma)
 
-        assert isinstance(root, Path)
         self._root = root
-        self._link_finder = link_finder
 
     def _key_to_path(self, key: Key) -> Path:
         """

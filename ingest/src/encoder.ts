@@ -268,7 +268,10 @@ export function toEncodable(val: unknown): unknown {
   return out;
 }
 
-const _encoder = new Encoder();
+// useRecords: false — cbor-x's default record extension (tag 0xDFFF + record
+// tags) is cbor-x-only, and the Python readers (`papyri find` / `describe`)
+// decode these blobs with cbor2. Stick to plain CBOR maps.
+const _encoder = new Encoder({ useRecords: false });
 
 /** Encode a decoded IR tree (or any CBOR-compatible value) to bytes. */
 export function encode(val: unknown): Uint8Array {

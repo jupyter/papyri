@@ -41,11 +41,17 @@ def diff(
     """
     from rich.console import Console
 
-    from papyri.config import ingest_dir
-    from papyri.graphstore import GraphStore
+    from papyri.cli._common import open_store
 
     console = Console()
-    store = GraphStore(ingest_dir, {})
+    store = open_store()
+    missing = [
+        v for v in (version_a, version_b) if not store.glob((package, v, None, None))
+    ]
+    if missing:
+        for v in missing:
+            typer.echo(f"error: {package} {v} is not ingested", err=True)
+        raise typer.Exit(1)
     rows = store.diff_versions(package, version_a, version_b)
 
     added: list[tuple[str, str]] = []

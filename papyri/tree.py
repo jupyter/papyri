@@ -377,6 +377,7 @@ class TreeVisitor:
             node,
             (
                 LocalRef,
+                ParamRef,
                 RefInfo,
                 Options,
                 ThematicBreak,

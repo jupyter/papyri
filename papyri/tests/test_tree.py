@@ -2851,3 +2851,13 @@ def test_method_role_resolves_but_warns_nonstandard() -> None:
     )
     v2.replace_InlineRole(InlineRole(domain=None, role="meth", value="pkg.mod.K.f"))
     assert v2.diagnostics.records == []
+
+
+def test_tree_visitor_treats_paramref_as_leaf() -> None:
+    """`papyri find` walks every ingested doc; ParamRef must not crash it."""
+    from papyri.nodes import Math, Paragraph, ParamRef, Text
+    from papyri.tree import TreeVisitor
+
+    para = Paragraph([Text("see "), ParamRef(name="x"), Math("a+b")])
+    res = TreeVisitor([Math]).generic_visit(para)
+    assert res[Math] == [Math("a+b")]

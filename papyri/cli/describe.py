@@ -44,8 +44,9 @@ def describe(
     from rich.pretty import Pretty
     from rich.rule import Rule
 
-    from papyri.config import ingest_dir
-    from papyri.graphstore import GraphStore
+    # Ingested blobs are IngestedDoc (tag 4010); importing registers the tag.
+    import papyri.ingested_doc  # noqa: F401
+    from papyri.cli._common import open_store
     from papyri.nodes import encoder
 
     console = Console()
@@ -73,7 +74,7 @@ def describe(
             )
             raise typer.Exit(1)
 
-    store = GraphStore(ingest_dir, {})
+    store = open_store()
     matches = [
         k for k in store.glob((package, version, kind, path_part)) if k.kind != "assets"
     ]
