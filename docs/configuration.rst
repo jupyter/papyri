@@ -799,9 +799,6 @@ All options override or supplement the TOML config.
    * - ``--narrative / --no-narrative``
      - ``true``
      - Include / skip the narrative documentation pass.
-   * - ``--fail``
-     - ``false``
-     - Fail on the first error encountered.
    * - ``--fail-early``
      - ``false``
      - Override ``early_error`` from the config.
@@ -818,7 +815,11 @@ All options override or supplement the TOML config.
      - Restrict generation to this qualified name (repeatable).
    * - ``--upload``
      - ``false``
-     - After generation, upload the bundle to ``$PAPYRI_UPLOAD_URL``.
+     - After generation, upload the bundle, resolving the endpoint exactly
+       like ``papyri upload`` (see :ref:`upload-config`).
+   * - ``--to NAME``
+     - ``default_target``
+     - Named upload target from ``~/.papyri/config.toml`` (with ``--upload``).
    * - ``--pack``
      - ``false``
      - After generation, write a ``.papyri`` artifact in the current directory.

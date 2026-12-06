@@ -7,7 +7,6 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
@@ -16,10 +15,17 @@ if TYPE_CHECKING:
 
 import typer
 
-try:
-    _PAPYRI_VERSION = version("papyri")
-except PackageNotFoundError:
-    _PAPYRI_VERSION = "0+unknown"
+
+def _user_agent() -> str:
+    """``papyri-upload/<version>``, from the same source as ``papyri --version``.
+
+    ``$PAPYRI_VERSION`` overrides the version. Evaluated lazily:
+    ``papyri/__init__`` imports this module before defining ``__version__``.
+    """
+    from papyri import __version__
+
+    return f"papyri-upload/{os.environ.get('PAPYRI_VERSION') or __version__}"
+
 
 _DEFAULT_URL = "http://localhost:4321/api/bundle"
 
@@ -145,7 +151,7 @@ def _oidc_audience(url: str) -> str:
         method="GET",
         headers={
             "Accept": "application/json",
-            "User-Agent": f"papyri-upload/{_PAPYRI_VERSION}",
+            "User-Agent": _user_agent(),
         },
     )
     try:
@@ -188,7 +194,7 @@ def _github_oidc_token(audience: str) -> str:
         headers={
             "Authorization": f"Bearer {request_token}",
             "Accept": "application/json; api-version=2.0",
-            "User-Agent": f"papyri-upload/{_PAPYRI_VERSION}",
+            "User-Agent": _user_agent(),
         },
     )
     try:
@@ -220,7 +226,7 @@ def _bundle_already_uploaded(
     check_url = urllib.parse.urlunsplit(
         (parsed.scheme, parsed.netloc, parsed.path, query, "")
     )
-    headers = {"User-Agent": f"papyri-upload/{_PAPYRI_VERSION}"}
+    headers = {"User-Agent": _user_agent()}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(check_url, method="GET", headers=headers)
@@ -264,7 +270,8 @@ def upload(
             help=(
                 "URL of the viewer ingest endpoint.  "
                 "Overrides --to and $PAPYRI_UPLOAD_URL.  "
-                "Defaults to $PAPYRI_UPLOAD_URL, then the target set by --to, "
+                "Defaults to the target set by --to (or default_target in "
+                "~/.papyri/config.toml), then $PAPYRI_UPLOAD_URL, "
                 "then http://localhost:4321/api/bundle."
             ),
         ),
@@ -277,7 +284,8 @@ def upload(
             help=(
                 "Bearer token for /api/bundle authentication.  "
                 "Overrides --to and $PAPYRI_UPLOAD_TOKEN.  "
-                "Defaults to $PAPYRI_UPLOAD_TOKEN, then the target set by --to.  "
+                "Defaults to the target set by --to (or default_target), "
+                "then $PAPYRI_UPLOAD_TOKEN.  "
                 "Omit when the viewer has no token configured (local dev)."
             ),
         ),
@@ -476,7 +484,7 @@ def upload(
         parsed = urllib.parse.urlsplit(effective_url)
         headers: dict[str, str] = {
             "Content-Type": "application/gzip",
-            "User-Agent": f"papyri-upload/{_PAPYRI_VERSION}",
+            "User-Agent": _user_agent(),
             "Origin": f"{parsed.scheme}://{parsed.netloc}",
         }
         if effective_token:

@@ -38,7 +38,6 @@ def gen(
     api: bool = True,
     examples: bool = True,
     narrative: bool = True,
-    fail: bool = typer.Option(False, help="Fail on first error."),
     fail_early: bool = typer.Option(False, help="Override early error option."),
     fail_unseen_error: bool = typer.Option(
         False, help="Fail on any previously unseen error."
@@ -58,7 +57,17 @@ def gen(
         False,
         "--upload",
         is_flag=True,
-        help="After generation, upload the bundle to a viewer instance.",
+        help=(
+            "After generation, upload the bundle to a viewer instance. "
+            "Resolves the endpoint like `papyri upload`: --to, then "
+            "default_target in ~/.papyri/config.toml, then "
+            "$PAPYRI_UPLOAD_URL / $PAPYRI_UPLOAD_TOKEN, then localhost."
+        ),
+    ),
+    to: str | None = typer.Option(
+        None,
+        "--to",
+        help="Named upload target from ~/.papyri/config.toml (with --upload).",
     ),
     pack: bool = typer.Option(
         False,
@@ -84,6 +93,10 @@ def gen(
 
     from papyri.gen import gen_main
 
+    if to is not None and not upload:
+        typer.echo("error: --to requires --upload", err=True)
+        raise typer.Exit(2)
+
     here = os.getcwd()
 
     with TemporaryWorkingDirectory():
@@ -96,7 +109,6 @@ def gen(
             dry_run=dry_run,
             api=api,
             examples=examples,
-            fail=fail,
             narrative=narrative,
             fail_early=fail_early,
             fail_unseen_error=fail_unseen_error,
@@ -112,6 +124,4 @@ def gen(
     if upload and bundle_path:
         from papyri.cli.upload import upload as upload_func
 
-        url = os.environ.get("PAPYRI_UPLOAD_URL", "http://localhost:4321/api/bundle")
-        token = os.environ.get("PAPYRI_UPLOAD_TOKEN")
-        upload_func([bundle_path], url=url, token=token)
+        upload_func([bundle_path], to=to)

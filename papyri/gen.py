@@ -250,7 +250,6 @@ def gen_main(
     dry_run: bool,
     api: bool,
     examples: bool,
-    fail: bool,
     narrative: bool,
     fail_early: bool,
     fail_unseen_error: bool,
@@ -279,8 +278,6 @@ def gen_main(
         CLI override of whether to build api docs
     examples : bool
         CLI override of whether to build examples docs
-    fail
-        TBD
     narrative : bool
         CLI override of whether to build narrative docs
     dry_run : bool
@@ -311,7 +308,7 @@ def gen_main(
     if infer is not None:
         config.infer = infer
 
-    target_dir = Path("~/.papyri/data").expanduser()
+    from papyri.config import data_dir as target_dir
 
     if not target_dir.exists() and not config.dry_run:
         target_dir.mkdir(parents=True, exist_ok=True)

@@ -756,3 +756,50 @@ def test_oidc_audience_falls_back_to_origin(tmp_path: Path) -> None:
             _oidc_audience("https://docs.example.com/api/bundle")
             == "https://docs.example.com"
         )
+
+
+# ---------------------------------------------------------------------------
+# `papyri gen --upload` goes through the same resolution chain as `upload`.
+# ---------------------------------------------------------------------------
+
+
+def test_gen_upload_defers_to_upload_resolution(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """gen must not pre-resolve env vars into explicit --url/--token flags,
+    which would outrank a configured default_target."""
+    monkeypatch.setenv("PAPYRI_UPLOAD_URL", "http://env.example/api/bundle")
+    bundle = tmp_path / "pkg_1.0"
+    from papyri import app as papyri_app
+
+    calls: list[dict[str, Any]] = []
+
+    def fake_upload(paths: list[Path], **kwargs: Any) -> None:
+        calls.append({"paths": paths, **kwargs})
+
+    with (
+        patch("papyri.gen.gen_main", return_value=bundle),
+        patch("papyri.cli.upload.upload", fake_upload),
+    ):
+        result = runner.invoke(
+            papyri_app, ["gen", "x.toml", "--upload", "--to", "staging"]
+        )
+    assert result.exit_code == 0, result.output
+    assert calls == [{"paths": [bundle], "to": "staging"}]
+
+
+def test_gen_to_requires_upload() -> None:
+    from papyri import app as papyri_app
+
+    with patch("papyri.gen.gen_main") as gen_main:
+        result = runner.invoke(papyri_app, ["gen", "x.toml", "--to", "staging"])
+    gen_main.assert_not_called()
+    assert result.exit_code == 2
+    assert "--to requires --upload" in result.output
+
+
+def test_user_agent_honours_papyri_version(monkeypatch: Any) -> None:
+    from papyri.cli.upload import _user_agent
+
+    monkeypatch.setenv("PAPYRI_VERSION", "9.9.9")
+    assert _user_agent() == "papyri-upload/9.9.9"
