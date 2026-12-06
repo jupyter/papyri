@@ -176,7 +176,7 @@ viewer (`http://localhost:4321/api/bundle`); point it elsewhere with
 | ----------------------------------- | ---------------------------- | -------------------------------------------------------------------- |
 | `PAPYRI_INGEST_DIR`                 | `~/.papyri/ingest`           | Root of the ingested store.                                          |
 | `PAPYRI_INGEST_DB`                  | `~/.papyri/ingest/papyri.db` | SQLite graph database.                                               |
-| `PAPYRI_AUTH_DB`                    | `~/.papyri/auth.db`          | SQLite auth database (users + sessions), separate from the graph.    |
+| `PAPYRI_AUTH_DB`                    | `~/.papyri/auth.db`          | SQLite auth database (users + sessions), separate from the graph. Not rebuildable: keep it on durable storage (`/data/auth.db` in the Docker image). |
 | `PAPYRI_USERNAME` / `PAPYRI_PASSWORD` | _(unset)_                  | Seed the first admin on startup, only when no users exist.           |
 | `PAPYRI_DEV_SEED`                   | _(unset → dev only)_         | Seed the demo admin (`admin`/`password`): `1` forces, `0` disables.  |
 | `PAPYRI_UPLOAD_TOKEN`               | _(unset → no auth)_          | Bearer token required on `PUT /api/bundle` when set.                 |

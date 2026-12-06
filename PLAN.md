@@ -887,14 +887,6 @@ CI use the token path and pay their own compute.
   `redirect: "follow"`, so a 302 to a link-local address is followed and
   parse errors return part of the body in the 422. Use
   `redirect: "manual"` and re-run `isSafeUrl` on each hop.
-- **`PAPYRI_AUTH_DB` is not on the persisted volume.** `viewer/Dockerfile`
-  sets only `PAPYRI_INGEST_DIR=/data` while `docker-compose.yaml` mounts
-  `papyri-data:/data`, so the auth DB falls back to `~/.papyri/auth.db`
-  inside the container's writable layer: users, sessions, project
-  memberships and minted `papyri_pat_` tokens are lost on every container
-  recreate. This is exactly the durability the separate auth DB exists to
-  provide. Set `PAPYRI_AUTH_DB=/data/auth.db` (or equivalent) and document
-  the upgrade path for existing deployments.
 - **Admin endpoints carry no in-handler authorization.** `api/users.ts`,
   `api/projects.ts`, `api/projects/members.ts`, `api/clear.ts`,
   `api/clear-raw.ts`, `api/reingest.ts`, `api/stats.ts`,
@@ -1363,6 +1355,10 @@ Findings are filed as open work above; what landed in this pass:
 - Upload robustness: streaming PUT idle timeout (`_UPLOAD_IDLE_TIMEOUT_S`);
   zip-bomb ceiling (`_MAX_BUNDLE_BYTES`, 256 MiB); `inflateZlib` corrupt-body
   try/catch in `parseObjectsInv`.
+- Auth DB on the Docker volume: `viewer/Dockerfile` sets
+  `PAPYRI_AUTH_DB=/data/auth.db` alongside `PAPYRI_INGEST_DIR=/data`; upgrade
+  path (online backup out of the old container) in `viewer/DEPLOY.md`;
+  `tests/docker-config.test.ts` guards it.
 - External (intersphinx) linking: `POST /api/inventory` +
   `ingest/src/inventory.ts` parser + `0001_external_inventory.sql` +
   `resolveExternalRefs` (`xref.ts`); admin UI `ExternalInventoryPanel.tsx`.

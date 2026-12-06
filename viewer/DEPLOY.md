@@ -156,11 +156,39 @@ database, both under `~/.papyri/ingest/` (override with
 | Per-bundle IR (decoded CBOR blobs)     | `<PAPYRI_INGEST_DIR>/<pkg>/<ver>/`   |
 | Raw bundle archive (`.papyri.gz`)      | `<PAPYRI_INGEST_DIR>/_raw/<pkg>/`    |
 | Graph DB (`papyri.db`, SQLite)         | `<PAPYRI_INGEST_DIR>/papyri.db`      |
+| Auth DB (`auth.db`, SQLite)            | `PAPYRI_AUTH_DB` (`~/.papyri/auth.db`) |
 | Rendered HTML + static assets          | `viewer/dist/client/`                |
 
 The raw `.papyri.gz` archive is the only authoritative IR; everything in
 the blob store and graph DB is a derived cache, rebuildable from the raw
-archive via `POST /api/reingest`.
+archive via `POST /api/reingest`. The auth DB (users, sessions, project
+memberships, minted `papyri_pat_` upload tokens) is **not** rebuildable and
+must sit on durable storage.
+
+### Docker
+
+`viewer/Dockerfile` puts all persistent state on the `/data` volume that
+`docker-compose.yaml` mounts (`papyri-data:/data`):
+`PAPYRI_INGEST_DIR=/data` and `PAPYRI_AUTH_DB=/data/auth.db`. If you run
+the image some other way, mount a volume at `/data` or every container
+recreate wipes the accounts.
+
+**Upgrading a deployment built before `PAPYRI_AUTH_DB` was set.** Older
+images left the auth DB at `/root/.papyri/auth.db` in the container's
+writable layer, which the next `docker compose up --build` discards. Copy it
+onto the volume *before* rebuilding, while the old container is still
+running (this uses SQLite's online backup, so it is safe against the live
+WAL-mode database):
+
+```sh
+docker compose exec -w /app/viewer viewer node -e \
+  "new (require('better-sqlite3'))('/root/.papyri/auth.db', {fileMustExist: true}).backup('/data/auth.db').then(() => console.log('copied'))"
+docker compose up -d --build
+```
+
+If the old container is already gone, so are its accounts: re-seed the
+first admin with `PAPYRI_USERNAME` / `PAPYRI_PASSWORD` (see above) and have
+users mint new upload tokens.
 
 ## Origin / reverse-proxy configuration
 

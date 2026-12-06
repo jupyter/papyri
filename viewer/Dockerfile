@@ -27,7 +27,14 @@ RUN pnpm --filter papyri-viewer build
 
 ENV HOST=0.0.0.0
 ENV PORT=4321
+# Everything that must survive a container recreate lives on the /data volume
+# (docker-compose.yaml mounts `papyri-data:/data`): the bundle store and graph
+# DB under PAPYRI_INGEST_DIR, and the auth DB (users, sessions, project
+# memberships, minted upload tokens). Without PAPYRI_AUTH_DB the auth DB
+# would fall back to ~/.papyri/auth.db in the container's writable layer and
+# be wiped on every rebuild.
 ENV PAPYRI_INGEST_DIR=/data
+ENV PAPYRI_AUTH_DB=/data/auth.db
 
 EXPOSE 4321
 
