@@ -194,7 +194,10 @@ Rules the viewer enforces on top of the signature check:
 - the repository owner's numeric id is pinned on first use and required to
   match afterwards, so releasing an org name does not hand the trust to
   whoever registers it next;
-- a match authorizes exactly the one project the publisher names.
+- a match authorizes exactly the projects that have a publisher row for that
+  workflow. One workflow may be registered for several projects (a workflow
+  that builds many libraries registers one row per project); there is no
+  wildcard, so it can never upload a project nobody listed it for.
 
 ### Workflow snippet
 

@@ -35,8 +35,10 @@
  * Trusted publishing: a project may additionally list GitHub Actions workflows
  * (`oidc_publishers`) allowed to upload it with no stored secret at all. An
  * upload presenting a GitHub OIDC token verified by `github-oidc.ts` is matched
- * against those rows; a match authorizes that one project, with no long-lived
- * secret stored in the repository.
+ * against those rows. One workflow may be registered for several projects (a
+ * monorepo, or a workflow that builds many libraries); a token then
+ * authorizes exactly the projects that have a matching row, never any other,
+ * with no long-lived secret stored in the repository.
  *
  * A token may optionally be scoped to a single project (`upload_tokens.project_id`):
  * when set, that token may upload only that one project (subject to the same
@@ -51,6 +53,7 @@
  * once expired — unlike the previous unsigned, never-verified
  * `base64(user:timestamp)` cookie.
  */
+import assert from "node:assert/strict";
 import { randomBytes, createHash } from "node:crypto";
 import { isValidRepository, normalizeWorkflowRef, parseJobWorkflowRef } from "./github-oidc.ts";
 import { authDbLocation } from "./auth-db-location.ts";
@@ -221,9 +224,13 @@ export interface PublicOidcPublisher {
   last_used_at: number | null;
 }
 
-/** Outcome of matching verified OIDC claims against `oidc_publishers`. */
+/**
+ * Outcome of matching verified OIDC claims against `oidc_publishers`. On
+ * success, `publishers` holds one row per project the run may upload (the
+ * explicit allow-list), never empty and never two rows for the same project.
+ */
 export type OidcPublisherMatch =
-  | { ok: true; publisher: PublicOidcPublisher }
+  | { ok: true; publishers: PublicOidcPublisher[] }
   | {
       ok: false;
       reason:
@@ -989,8 +996,10 @@ export class AuthDb {
   }
 
   /**
-   * Match verified OIDC claims to a registered publisher, and with it to the
-   * project the token may upload. Rules:
+   * Match verified OIDC claims to the registered publishers, and with them to
+   * the projects the token may upload: every project that has a row for this
+   * repository + workflow (one workflow may be registered for several
+   * projects), and no other. Rules:
    *
    *   - The workflow named by `job_workflow_ref` must live in the repository
    *     the run belongs to. A job running inside a *reusable* workflow from
@@ -1003,7 +1012,8 @@ export class AuthDb {
    *     afterwards, so releasing an account/org name and having someone else
    *     register it does not inherit the trust.
    *
-   * On a match, `last_used_at` is stamped (and the owner id pinned).
+   * This only reads: once the upload's target project is known, the caller
+   * records the row that authorized it with `recordOidcPublisherUse`.
    */
   resolveOidcPublisher(claims: {
     repository: string;
@@ -1040,16 +1050,34 @@ export class AuthDb {
     );
     if (ownerOk.length === 0) return { ok: false, reason: "owner-mismatch" };
 
-    // Prefer the most specific match (an environment-scoped row over an
-    // unscoped one) so the recorded usage points at the rule that applied.
-    const publisher = ownerOk.find((p) => p.environment !== null) ?? ownerOk[0];
+    // One row per project. Prefer the most specific match (an
+    // environment-scoped row over an unscoped one) so the recorded usage
+    // points at the rule that applied.
+    const byProject = new Map<number, PublicOidcPublisher>();
+    for (const pub of ownerOk) {
+      const seen = byProject.get(pub.project_id);
+      if (!seen || (seen.environment === null && pub.environment !== null)) {
+        byProject.set(pub.project_id, pub);
+      }
+    }
+    const publishers = [...byProject.values()];
+    assert(publishers.length > 0, "a non-empty candidate list maps to at least one project");
+    return { ok: true, publishers };
+  }
+
+  /**
+   * Record that `publisher` authorized an upload from a run owned by
+   * `repositoryOwnerId`: stamp `last_used_at` and pin the owner id on first
+   * use (later runs must then carry the same id, see `resolveOidcPublisher`).
+   */
+  recordOidcPublisherUse(publisher: PublicOidcPublisher, repositoryOwnerId: string): void {
+    assert(
+      publisher.repository_owner_id === null || publisher.repository_owner_id === repositoryOwnerId,
+      "resolveOidcPublisher already refused a mismatched owner id"
+    );
     this.db
       .prepare("UPDATE oidc_publishers SET last_used_at = ?, repository_owner_id = ? WHERE id = ?")
-      .run(nowSeconds(), claims.repository_owner_id, publisher.id);
-    return {
-      ok: true,
-      publisher: { ...publisher, repository_owner_id: claims.repository_owner_id },
-    };
+      .run(nowSeconds(), repositoryOwnerId, publisher.id);
   }
 
   // -------------------------------------------------------------------------

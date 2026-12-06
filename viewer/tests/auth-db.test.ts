@@ -627,16 +627,41 @@ describe("trusted publishers (GitHub Actions OIDC)", () => {
     );
   });
 
-  it("matches claims to the project and pins the owner id on first use", () => {
+  it("matches claims to the project; recording a use pins the owner id", () => {
     auth.createOidcPublisher(projectId, "octo/papyri-docs", "docs.yml");
     const match = auth.resolveOidcPublisher(CLAIMS);
     expect(match.ok).toBe(true);
     if (!match.ok) return;
-    expect(match.publisher.project_name).toBe("numpy");
-    expect(match.publisher.repository_owner_id).toBe("12345");
+    expect(match.publishers.map((p) => p.project_name)).toEqual(["numpy"]);
+    // Resolving alone writes nothing.
+    expect(auth.listOidcPublishers(projectId)[0].last_used_at).toBeNull();
+    auth.recordOidcPublisherUse(match.publishers[0], CLAIMS.repository_owner_id);
     const stored = auth.listOidcPublishers(projectId)[0];
     expect(stored.repository_owner_id).toBe("12345");
     expect(stored.last_used_at).not.toBeNull();
+  });
+
+  it("lists exactly the projects one workflow is registered for", () => {
+    const scipy = auth.createProject("scipy").id;
+    auth.createProject("astropy");
+    auth.createOidcPublisher(projectId, "octo/papyri-docs", "docs.yml");
+    auth.createOidcPublisher(scipy, "octo/papyri-docs", "docs.yml");
+    // Another workflow of the same repository does not widen the list.
+    auth.createOidcPublisher(scipy, "octo/papyri-docs", "other.yml");
+    const match = auth.resolveOidcPublisher(CLAIMS);
+    expect(match.ok).toBe(true);
+    if (!match.ok) return;
+    expect(match.publishers.map((p) => p.project_name).sort()).toEqual(["numpy", "scipy"]);
+  });
+
+  it("keeps one row per project, preferring the environment-scoped one", () => {
+    auth.createOidcPublisher(projectId, "octo/papyri-docs", "docs.yml");
+    auth.createOidcPublisher(projectId, "octo/papyri-docs", "docs.yml", "publish-docs");
+    const match = auth.resolveOidcPublisher({ ...CLAIMS, environment: "publish-docs" });
+    expect(match.ok).toBe(true);
+    if (!match.ok) return;
+    expect(match.publishers).toHaveLength(1);
+    expect(match.publishers[0].environment).toBe("publish-docs");
   });
 
   it("matches the repository case-insensitively", () => {
@@ -646,7 +671,10 @@ describe("trusted publishers (GitHub Actions OIDC)", () => {
 
   it("rejects an owner id that changed after pinning", () => {
     auth.createOidcPublisher(projectId, "octo/papyri-docs", "docs.yml");
-    expect(auth.resolveOidcPublisher(CLAIMS).ok).toBe(true);
+    const first = auth.resolveOidcPublisher(CLAIMS);
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    auth.recordOidcPublisherUse(first.publishers[0], CLAIMS.repository_owner_id);
     const match = auth.resolveOidcPublisher({ ...CLAIMS, repository_owner_id: "999" });
     expect(match).toEqual({ ok: false, reason: "owner-mismatch" });
   });

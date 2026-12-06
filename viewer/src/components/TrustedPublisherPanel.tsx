@@ -108,7 +108,8 @@ export default function TrustedPublisherPanel({ initial, projects }: Props) {
         the workflow asks GitHub for a short-lived OIDC token and papyri verifies GitHub&apos;s
         signature. Unlike a secret, this works in workflows triggered by fork pull requests. The
         workflow file must live in the repository itself, and the job needs
-        <code> permissions: id-token: write</code>.
+        <code> permissions: id-token: write</code>. To let one workflow publish several projects,
+        register it once per project.
       </p>
 
       {projects.length === 0 ? (

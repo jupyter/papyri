@@ -1332,7 +1332,8 @@ Findings are filed as open work above; what landed in this pass:
   `PAPYRI_OIDC_AUDIENCE`/`PAPYRI_SITE`), `oidc_publishers` maps
   repository + workflow (+ optional environment) to a project with the owner id
   pinned on first use; `PUT /api/bundle` gains an `oidc` principal scoped to
-  that one project. Managed at `/settings` (`TrustedPublisherPanel.tsx`,
+  the projects that list that workflow (one workflow may be registered for
+  several projects, e.g. `gen-from-source.yml`; no wildcard). Managed at `/settings` (`TrustedPublisherPanel.tsx`,
   `/api/oidc/publishers`), audience advertised at `/api/oidc/audience`,
   minted client-side by `papyri upload --oidc` (auto inside Actions).
   Reusable workflows from another repository are refused.

@@ -40,7 +40,7 @@ import { Ingester, decode, type TypedNode } from "papyri-ingest";
 import { isSafeSegment } from "../../lib/paths.ts";
 import { getBackends, getUploadToken } from "../../lib/backends.ts";
 import { respond, sha256Hex } from "../../lib/api-utils.ts";
-import { getAuthDb } from "../../lib/auth-db.ts";
+import { getAuthDb, type PublicOidcPublisher } from "../../lib/auth-db.ts";
 import {
   audienceIsDerived,
   getOidcAudience,
@@ -58,15 +58,22 @@ export const prerender = false;
 //     token is scoped to a single project, `scopedProject` names it and the
 //     token may upload only that project.
 //   - oidc:   presented a GitHub Actions OIDC token whose claims match a
-//     registered trusted publisher. May upload exactly the project that
-//     publisher names — no account, no stored secret (see github-oidc.ts).
+//     registered trusted publisher. May upload exactly the projects that
+//     have a publisher row for this repository + workflow (`publishers`, an
+//     explicit allow-list) — no account, no stored secret (see github-oidc.ts).
 //   - open:   no token required and none presented, on a fresh install with no
 //     users — the local-dev "everything open" mode.
 type UploadPrincipal =
   | { kind: "global" }
   | { kind: "open" }
   | { kind: "user"; userId: number; isAdmin: boolean; scopedProject: string | null }
-  | { kind: "oidc"; project: string; repository: string; workflowRef: string };
+  | {
+      kind: "oidc";
+      repository: string;
+      repositoryOwnerId: string;
+      workflowRef: string;
+      publishers: PublicOidcPublisher[];
+    };
 
 /** Constant-time string compare that tolerates length differences. */
 function timingSafeEqualStr(a: string, b: string): boolean {
@@ -178,9 +185,10 @@ async function authenticateOidc(
   }
   return {
     kind: "oidc",
-    project: match.publisher.project_name,
     repository: claims.repository,
-    workflowRef: match.publisher.workflow_ref,
+    repositoryOwnerId: claims.repository_owner_id,
+    workflowRef: match.publishers[0].workflow_ref,
+    publishers: match.publishers,
   };
 }
 
@@ -194,15 +202,20 @@ async function authorizeUploadProject(
   project: string
 ): Promise<Response | null> {
   if (principal.kind === "global" || principal.kind === "open") return null;
-  // A trusted publisher authorizes exactly the project it was registered for.
+  // A trusted publisher authorizes exactly the projects it was registered for.
   if (principal.kind === "oidc") {
-    if (principal.project === project) return null;
+    const publisher = principal.publishers.find((pub) => pub.project_name === project);
+    if (publisher) {
+      (await getAuthDb()).recordOidcPublisherUse(publisher, principal.repositoryOwnerId);
+      return null;
+    }
+    const allowed = principal.publishers.map((pub) => `"${pub.project_name}"`).join(", ");
     return respond(
       {
         ok: false,
         error:
           `${principal.repository} (${principal.workflowRef}) is a trusted publisher for ` +
-          `project "${principal.project}", not "${project}"`,
+          `${allowed}, not "${project}"`,
       },
       403
     );
