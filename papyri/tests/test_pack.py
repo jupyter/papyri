@@ -1174,3 +1174,36 @@ def test_lint_bundle_counts_unimplemented_nodes() -> None:
     with pytest.raises(BundleError) as excinfo:
         _check_lint(bundle, strict=True)
     assert "unimplemented" in str(excinfo.value)
+
+
+# ---------------------------------------------------------------------------
+# `papyri lint` reports what pack only warns about (or refuses) at pack time.
+# ---------------------------------------------------------------------------
+
+
+def test_lint_bundle_reports_dangling_local_ref() -> None:
+    from papyri.pack import lint_bundle
+
+    bundle = _make_bundle_node(
+        narrative={"index": _doc_with_local_ref("docs", "missing")}
+    )
+    assert "dangling local ref docs:missing" in lint_bundle(bundle)
+
+
+def test_lint_bundle_accepts_present_local_ref() -> None:
+    from papyri.pack import lint_bundle
+
+    bundle = _make_bundle_node(
+        narrative={"index": _doc_with_local_ref("docs", "index")}
+    )
+    assert lint_bundle(bundle) == []
+
+
+def test_lint_bundle_reports_unsafe_url() -> None:
+    from papyri.nodes import Link
+    from papyri.pack import lint_bundle
+
+    bundle = _make_bundle_node(
+        examples={"ex": Link(children=(), url="javascript:alert(1)", title="")}
+    )
+    assert "disallowed URL scheme: javascript:alert(1)" in lint_bundle(bundle)

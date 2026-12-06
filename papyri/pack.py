@@ -78,6 +78,18 @@ def _iter_nodes(obj: Any) -> Iterator[Node]:
             yield from _iter_nodes(v)
 
 
+def _find_unsafe_urls(bundle: Bundle) -> list[str]:
+    return [
+        n.url
+        for n in _iter_nodes([bundle.api, bundle.narrative, bundle.examples])
+        if isinstance(n, (Link, Image)) and not _is_safe_url(n.url)
+    ]
+
+
+def _lint_unsafe_urls(bundle: Bundle) -> list[str]:
+    return [f"disallowed URL scheme: {u}" for u in _find_unsafe_urls(bundle)]
+
+
 def _assert_safe_urls(bundle: Bundle) -> None:
     """Refuse to pack a bundle whose Link/Image nodes use a disallowed scheme.
 
@@ -85,11 +97,7 @@ def _assert_safe_urls(bundle: Bundle) -> None:
     sanitisation — pack runs in the maintainer's build, so neither downstream
     layer can assume the bundle was vetted here.
     """
-    unsafe = [
-        n.url
-        for n in _iter_nodes([bundle.api, bundle.narrative, bundle.examples])
-        if isinstance(n, (Link, Image)) and not _is_safe_url(n.url)
-    ]
+    unsafe = _find_unsafe_urls(bundle)
     if unsafe:
         sample = ", ".join(unsafe[:3])
         raise BundleError(
@@ -244,18 +252,13 @@ def _check_toc_refs(bundle: Bundle) -> None:
         walk(node)
 
 
-def _check_local_refs(bundle: Bundle, strict: bool = False) -> None:
-    """Every inline ``LocalRef`` must point at a document present in the bundle.
+def find_dangling_local_refs(bundle: Bundle) -> list[str]:
+    """``kind:path`` of every inline ``LocalRef`` whose target is absent, sorted.
 
     A ``LocalRef`` promises its target lives in *this* bundle. Gen downgrades
     the hopeful ones it can't satisfy to ``RefInfo(kind="missing")`` (see
     ``Gen._relink_dangling_local_refs``), so a ``LocalRef`` that still dangles
     here is a gen-side regression that would render as a dead link.
-
-    This is the inline-ref analogue of ``_check_toc_refs``. It is a lint, not a
-    hard invariant: warn by default, and only raise under ``--strict`` so
-    maintainer CI can block publishing a bundle with dead links while ordinary
-    packs stay lenient.
     """
     present: dict[str, set[str]] = {
         "docs": set(bundle.narrative),
@@ -275,10 +278,20 @@ def _check_local_refs(bundle: Bundle, strict: bool = False) -> None:
                 if known is None or ref.path in known:
                     continue
                 seen.add(f"{ref.kind}:{ref.path}")
+    return sorted(seen)
 
-    if not seen:
+
+def _check_local_refs(bundle: Bundle, strict: bool = False) -> None:
+    """Every inline ``LocalRef`` must point at a document present in the bundle.
+
+    This is the inline-ref analogue of ``_check_toc_refs``. It is a lint, not a
+    hard invariant: warn by default, and only raise under ``--strict`` so
+    maintainer CI can block publishing a bundle with dead links while ordinary
+    packs stay lenient. ``papyri lint`` reports the same set as issues.
+    """
+    dangling = find_dangling_local_refs(bundle)
+    if not dangling:
         return
-    dangling = sorted(seen)
     sample = ", ".join(dangling[:10])
     more = f" (+{len(dangling) - 10} more)" if len(dangling) > 10 else ""
     msg = (
@@ -734,6 +747,8 @@ def lint_bundle(bundle: Bundle) -> list[str]:
     - DocstringSentinel placeholders (module docstrings numpydoc could not parse)
     - Leftover InlineRole nodes (unresolved / unhandled roles)
     - Unimplemented placeholder nodes (constructs without a gen handler)
+    - Dangling LocalRef nodes (target absent from the bundle)
+    - Link/Image URLs with a disallowed scheme (pack refuses these)
     """
     return (
         _lint_substitutions(bundle)
@@ -741,6 +756,8 @@ def lint_bundle(bundle: Bundle) -> list[str]:
         + _lint_docstring_sentinels(bundle)
         + _lint_inline_roles(bundle)
         + _lint_unimplemented(bundle)
+        + [f"dangling local ref {r}" for r in find_dangling_local_refs(bundle)]
+        + _lint_unsafe_urls(bundle)
     )
 
 
