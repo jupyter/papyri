@@ -1,5 +1,13 @@
-import type { AstroGlobal } from "astro";
+import type { AstroCookies, AstroGlobal } from "astro";
 import { getAuthDb, SESSION_COOKIE, type PublicUser } from "./auth-db.ts";
+import { respond } from "./api-utils.ts";
+
+/** Resolve a session cookie to its user (validated, expiry enforced), or null. */
+async function resolveCookieUser(cookies: AstroCookies): Promise<PublicUser | null> {
+  const token = cookies.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  return (await getAuthDb()).resolveSession(token);
+}
 
 /**
  * Resolve the current request's session cookie to its user, or null. Unlike a
@@ -7,11 +15,43 @@ import { getAuthDb, SESSION_COOKIE, type PublicUser } from "./auth-db.ts";
  * and enforces expiry, so a stale or forged cookie resolves to null.
  */
 export async function getSessionUser(astro: AstroGlobal): Promise<PublicUser | null> {
-  const token = astro.cookies.get(SESSION_COOKIE)?.value;
-  if (!token) return null;
-  return (await getAuthDb()).resolveSession(token);
+  return resolveCookieUser(astro.cookies);
 }
 
 export async function isAuthenticated(astro: AstroGlobal): Promise<boolean> {
   return (await getSessionUser(astro)) !== null;
+}
+
+/**
+ * In-handler authorization for admin API routes. Returns null when the
+ * session belongs to an admin, otherwise the 403 JSON response to send:
+ *
+ *   const denied = await requireAdmin(cookies);
+ *   if (denied) return denied;
+ *
+ * `middleware.ts` already gates these routes by path prefix; this second check
+ * makes each handler safe regardless of middleware wiring, so a route rename
+ * that falls out of ADMIN_ONLY_PREFIXES fails closed instead of exposing
+ * account management or destructive operations.
+ */
+export async function requireAdmin(cookies: AstroCookies): Promise<Response | null> {
+  const user = await resolveCookieUser(cookies);
+  if (!user) return respond({ ok: false, error: "Authentication required" }, 403);
+  if (!user.is_admin) return respond({ ok: false, error: "Admin privileges required" }, 403);
+  return null;
+}
+
+/**
+ * Page counterpart of `requireAdmin`: null for an admin, otherwise a redirect
+ * (to `/login` for guests, to `/` for signed-in non-admins), matching the
+ * middleware. Use at the top of an admin page's frontmatter:
+ *
+ *   const denied = await requireAdminPage(Astro);
+ *   if (denied) return denied;
+ */
+export async function requireAdminPage(astro: AstroGlobal): Promise<Response | null> {
+  const user = await resolveCookieUser(astro.cookies);
+  if (!user) return astro.redirect("/login");
+  if (!user.is_admin) return astro.redirect("/");
+  return null;
 }

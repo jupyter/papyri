@@ -8,7 +8,13 @@ import ClearGraphstoreButton from "../../components/ClearGraphstoreButton.tsx";
 import DeleteBundlePanel from "../../components/DeleteBundlePanel.tsx";
 import DropRawBundlesButton from "../../components/DropRawBundlesButton.tsx";
 
+import { requireAdminPage } from "../../lib/auth.ts";
+
 export const prerender = false;
+
+// Authorize in-page too; see requireAdminPage in lib/auth.ts.
+const denied = await requireAdminPage(Astro);
+if (denied) return denied;
 
 const { rawStore, graphDb } = await getBackends();
 const rawEntries = await rawStore.list();

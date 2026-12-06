@@ -8,23 +8,27 @@
 //                       the account so the user is prompted to choose a new one.
 // DELETE /api/users   — delete a user. body: { id }.
 //
-// Auth: an admin action — gated by the session-cookie middleware (the route is
-// listed in middleware.ts's ADMIN_ONLY_PREFIXES, so only a logged-in admin can
-// reach it). Passwords are hashed with Argon2id in the auth store; this endpoint
+// Auth: admin only — every handler calls requireAdmin() (lib/auth.ts) on top of
+// the middleware's ADMIN_ONLY_PREFIXES gate. Passwords are hashed with Argon2id in the auth store; this endpoint
 // never returns a password hash.
 
 import type { APIRoute } from "astro";
 import { getAuthDb, isValidUsername } from "../../lib/auth-db.ts";
 import { respond } from "../../lib/api-utils.ts";
+import { requireAdmin } from "../../lib/auth.ts";
 
 export const prerender = false;
 
-export const GET: APIRoute = async () => {
+export const GET: APIRoute = async ({ cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   const auth = await getAuthDb();
   return respond({ ok: true, users: auth.listUsers() });
 };
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   let body: { username?: unknown; password?: unknown; isAdmin?: unknown };
   try {
     body = await request.json();
@@ -55,7 +59,9 @@ export const POST: APIRoute = async ({ request }) => {
   }
 };
 
-export const PATCH: APIRoute = async ({ request }) => {
+export const PATCH: APIRoute = async ({ request, cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   let body: { id?: unknown; isAdmin?: unknown; resetPassword?: unknown };
   try {
     body = await request.json();
@@ -95,7 +101,9 @@ export const PATCH: APIRoute = async ({ request }) => {
   return respond({ ok: true, user: auth.getUser(id) });
 };
 
-export const DELETE: APIRoute = async ({ request }) => {
+export const DELETE: APIRoute = async ({ request, cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   let body: { id?: unknown };
   try {
     body = await request.json();

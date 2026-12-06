@@ -6,7 +6,13 @@ import AdminLayout from "../../layouts/AdminLayout.astro";
 import ProjectManagementPanel from "../../components/ProjectManagementPanel.tsx";
 import { getAuthDb } from "../../lib/auth-db.ts";
 
+import { requireAdminPage } from "../../lib/auth.ts";
+
 export const prerender = false;
+
+// Authorize in-page too; see requireAdminPage in lib/auth.ts.
+const denied = await requireAdminPage(Astro);
+if (denied) return denied;
 
 const auth = await getAuthDb();
 const projects = auth.listProjects().map((p) => ({ ...p, members: auth.listMembers(p.id) }));

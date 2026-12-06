@@ -15,6 +15,7 @@ import { typeFromSlug } from "../../lib/ir-types.ts";
 import { renderNode } from "../../lib/render-node.ts";
 import { walkAllBundles, type PageRef } from "../../lib/bundle-walk.ts";
 import { respond } from "../../lib/api-utils.ts";
+import { requireAdmin } from "../../lib/auth.ts";
 import type { NodeEntry, NodesResponse } from "./[pkg]/[ver]/nodes.json.ts";
 
 export const prerender = false;
@@ -35,7 +36,9 @@ function dedupKeyFor(n: IRNode): string {
   return JSON.stringify(n);
 }
 
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async ({ url, cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   const nodetypeSlug = url.searchParams.get("nodetype");
   const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") || 100)));
 

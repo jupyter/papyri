@@ -4,19 +4,22 @@
 // by the admin page to surface what's currently stored so the operator can
 // decide whether to clear the graphstore before a re-ingest.
 //
-// Method: GET. No auth — counts are not sensitive, and the admin page is
-// already reachable without auth in local dev.
+// Method: GET. Auth: admin only — requireAdmin() (lib/auth.ts) on top of the
+// middleware's ADMIN_ONLY_PREFIXES gate.
 
 import type { APIRoute } from "astro";
 import { getBackends } from "../../lib/backends.ts";
 import { respond } from "../../lib/api-utils.ts";
+import { requireAdmin } from "../../lib/auth.ts";
 
 export const prerender = false;
 
 // Hard-coded against the known schema (see ingest/migrations/*.sql).
 const TABLES = ["nodes", "links", "bundles"] as const;
 
-export const GET: APIRoute = async () => {
+export const GET: APIRoute = async ({ cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   try {
     const { graphDb } = await getBackends();
     const tables: Array<{ name: string; rows: number }> = [];

@@ -3,12 +3,13 @@
 // POST   /api/projects/members   — assign.   body: { projectId, userId }.
 // DELETE /api/projects/members   — unassign. body: { projectId, userId }.
 //
-// Auth: admin-only — covered by middleware.ts's "/api/projects" prefix (which
-// matches this nested route too).
+// Auth: admin only — every handler calls requireAdmin() (lib/auth.ts) on top of
+// the middleware's "/api/projects" prefix gate (which matches this nested route).
 
 import type { APIRoute } from "astro";
 import { getAuthDb } from "../../../lib/auth-db.ts";
 import { respond } from "../../../lib/api-utils.ts";
+import { requireAdmin } from "../../../lib/auth.ts";
 
 export const prerender = false;
 
@@ -22,7 +23,9 @@ function parseIds(body: {
   return { projectId, userId };
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   let body: { projectId?: unknown; userId?: unknown };
   try {
     body = await request.json();
@@ -45,7 +48,9 @@ export const POST: APIRoute = async ({ request }) => {
   return respond({ ok: true, members: auth.listMembers(ids.projectId) });
 };
 
-export const DELETE: APIRoute = async ({ request }) => {
+export const DELETE: APIRoute = async ({ request, cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   let body: { projectId?: unknown; userId?: unknown };
   try {
     body = await request.json();

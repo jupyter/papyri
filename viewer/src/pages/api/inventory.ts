@@ -15,15 +15,15 @@
 // GET /api/inventory
 //   Lists registered external projects with object counts.
 //
-// Auth: an admin action — authorized by the session-cookie middleware (the
-// route is not in middleware.ts's PUBLIC_PREFIXES, so only a logged-in admin
-// can reach it).
+// Auth: admin only — every handler calls requireAdmin() (lib/auth.ts) on top of
+// the middleware's ADMIN_ONLY_PREFIXES gate.
 
 import type { APIRoute } from "astro";
 import { isIPv4, isIPv6 } from "node:net";
 import { parseObjectsInv, registerProject, storeInventory, unloadProject } from "papyri-ingest";
 import { getBackends } from "../../lib/backends.ts";
 import { respond } from "../../lib/api-utils.ts";
+import { requireAdmin } from "../../lib/auth.ts";
 
 export const prerender = false;
 
@@ -138,7 +138,9 @@ export function isSafeUrl(rawUrl: string): boolean {
   return true;
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   let body: {
     name?: unknown;
     base_url?: unknown;
@@ -233,7 +235,9 @@ export const POST: APIRoute = async ({ request }) => {
 //   *unloads* — clears the objects but keeps the (name, base_url) row so it can
 //   be re-loaded without re-typing. Either way cross-package refs into it
 //   revert to unresolved. Same admin auth as POST/GET.
-export const DELETE: APIRoute = async ({ request }) => {
+export const DELETE: APIRoute = async ({ request, cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   let body: { name?: unknown; objects_only?: unknown };
   try {
     body = await request.json();
@@ -284,7 +288,9 @@ interface ProjectRow {
   objects: number;
 }
 
-export const GET: APIRoute = async () => {
+export const GET: APIRoute = async ({ cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   let backends: Awaited<ReturnType<typeof getBackends>>;
   try {
     backends = await getBackends();

@@ -26,6 +26,7 @@ import type { APIRoute } from "astro";
 import { getBackends } from "../../lib/backends.ts";
 import { walkAllBundles, type PageRef } from "../../lib/bundle-walk.ts";
 import { respond } from "../../lib/api-utils.ts";
+import { requireAdmin } from "../../lib/auth.ts";
 
 export const prerender = false;
 
@@ -219,7 +220,9 @@ export interface IRStatsResponse {
   scanMs: number;
 }
 
-export const GET: APIRoute = async () => {
+export const GET: APIRoute = async ({ cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   let backends: Awaited<ReturnType<typeof getBackends>>;
   try {
     backends = await getBackends();

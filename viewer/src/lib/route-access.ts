@@ -1,0 +1,49 @@
+// Route access tiers, shared by `middleware.ts` (the first gate) and the
+// tests that check every admin-tier route also authorizes in its own handler
+// (`requireAdmin` / `requireAdminPage` in `lib/auth.ts`). Kept free of
+// `astro:*` imports so plain Vitest can load it.
+
+// Routes that must remain reachable without a session (login form, auth
+// endpoints, bundle upload). Any new pre-auth route needs an entry here.
+// `/api/bundle` is the upload endpoint hit by `papyri upload`; it carries
+// its own bearer-token check and must stay reachable without a session cookie.
+export const PUBLIC_PREFIXES = ["/login", "/api/auth/", "/api/bundle"] as const;
+
+// Routes restricted to admins. Everything not listed here (and not in
+// PUBLIC_PREFIXES or AUTH_REQUIRED_PREFIXES) is accessible to guests so they
+// can browse docs without logging in.
+//
+// Admin-only routes are computationally expensive (full corpus walks), carry
+// destructive write operations, or manage accounts / project membership;
+// guests and non-admin users have no need for them. These require a session
+// whose user has `is_admin` set — checked here AND again inside each handler,
+// so a route rename that slips out of this list fails closed.
+export const ADMIN_ONLY_PREFIXES = [
+  "/admin",
+  "/nodes",
+  "/ir-stats",
+  "/api/nodes.json",
+  "/api/ir-stats.json",
+  "/api/clear",
+  "/api/clear-raw",
+  "/api/delete-bundle",
+  "/api/reingest",
+  "/api/inventory",
+  "/api/stats",
+  "/api/users",
+  "/api/projects",
+] as const;
+
+// Routes any signed-in user may reach but guests may not — self-service
+// account management (change password, mint/revoke personal upload tokens).
+// These require a session but NOT admin.
+export const AUTH_REQUIRED_PREFIXES = ["/settings", "/api/account"] as const;
+
+/** True when `pathname` equals `prefix`, `prefix + "/"`, or any deeper path. */
+export function matchesPrefix(prefix: string, pathname: string): boolean {
+  return pathname === prefix || pathname === prefix + "/" || pathname.startsWith(prefix + "/");
+}
+
+export function matchesAny(prefixes: readonly string[], pathname: string): boolean {
+  return prefixes.some((p) => matchesPrefix(p, pathname));
+}

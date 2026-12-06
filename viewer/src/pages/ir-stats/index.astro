@@ -1,5 +1,11 @@
 ---
+import { requireAdminPage } from "../../lib/auth.ts";
+
 export const prerender = false;
+
+// Authorize in-page too; see requireAdminPage in lib/auth.ts.
+const denied = await requireAdminPage(Astro);
+if (denied) return denied;
 
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import IRStatsPanel from "../../components/IRStatsPanel.tsx";

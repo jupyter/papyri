@@ -1,49 +1,15 @@
 import { defineMiddleware } from "astro:middleware";
 import { getAuthDb, SESSION_COOKIE } from "./lib/auth-db.ts";
+import {
+  ADMIN_ONLY_PREFIXES,
+  AUTH_REQUIRED_PREFIXES,
+  PUBLIC_PREFIXES,
+  matchesAny,
+} from "./lib/route-access.ts";
 
-// Routes that must remain reachable without a session (login form, auth
-// endpoints, bundle upload). Any new pre-auth route needs an entry here.
-// `/api/bundle` is the upload endpoint hit by `papyri upload`; it carries
-// its own bearer-token check and must stay reachable without a session cookie.
-const PUBLIC_PREFIXES = ["/login", "/api/auth/", "/api/bundle"] as const;
-
-// Routes restricted to authenticated users. Everything not listed here (and
-// not in PUBLIC_PREFIXES) is accessible to guests so they can browse docs
-// without logging in.
-//
-// Admin-only routes are computationally expensive (full corpus walks), carry
-// destructive write operations, or manage accounts / project membership;
-// guests and non-admin users have no need for them. These require a session
-// whose user has `is_admin` set.
-const ADMIN_ONLY_PREFIXES = [
-  "/admin",
-  "/nodes",
-  "/ir-stats",
-  "/api/nodes.json",
-  "/api/ir-stats.json",
-  "/api/clear",
-  "/api/clear-raw",
-  "/api/delete-bundle",
-  "/api/reingest",
-  "/api/inventory",
-  "/api/stats",
-  "/api/users",
-  "/api/projects",
-] as const;
-
-// Routes any signed-in user may reach but guests may not — self-service
-// account management (change password, mint/revoke personal upload tokens).
-// These require a session but NOT admin.
-const AUTH_REQUIRED_PREFIXES = ["/settings", "/api/account"] as const;
-
-/** True when `pathname` equals `prefix`, `prefix + "/"`, or any deeper path. */
-function matchesPrefix(prefix: string, pathname: string): boolean {
-  return pathname === prefix || pathname === prefix + "/" || pathname.startsWith(prefix + "/");
-}
-
-function matchesAny(prefixes: readonly string[], pathname: string): boolean {
-  return prefixes.some((p) => matchesPrefix(p, pathname));
-}
+// First gate for every request; route tiers live in lib/route-access.ts.
+// Admin handlers re-check with requireAdmin()/requireAdminPage() (lib/auth.ts)
+// so authorization does not hinge on this prefix list alone.
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;

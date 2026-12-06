@@ -4,9 +4,8 @@
 // POST   /api/projects   — create a project. body: { name }.
 // DELETE /api/projects   — delete a project. body: { id }.
 //
-// Auth: an admin action — gated by the session-cookie middleware (the route is
-// in middleware.ts's ADMIN_ONLY_PREFIXES, so only a logged-in admin reaches
-// it). Member assignment lives at /api/projects/members.
+// Auth: admin only — every handler calls requireAdmin() (lib/auth.ts) on top of
+// the middleware's ADMIN_ONLY_PREFIXES gate. Member assignment lives at /api/projects/members.
 //
 // Membership grants upload rights: a user assigned to project "numpy" may
 // `papyri upload` any version of numpy using one of their personal upload
@@ -15,6 +14,7 @@
 import type { APIRoute } from "astro";
 import { getAuthDb, isValidProjectName, type PublicUser } from "../../lib/auth-db.ts";
 import { respond } from "../../lib/api-utils.ts";
+import { requireAdmin } from "../../lib/auth.ts";
 
 export const prerender = false;
 
@@ -25,7 +25,9 @@ export interface ProjectWithMembers {
   members: PublicUser[];
 }
 
-export const GET: APIRoute = async () => {
+export const GET: APIRoute = async ({ cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   const auth = await getAuthDb();
   const projects: ProjectWithMembers[] = auth.listProjects().map((p) => ({
     ...p,
@@ -34,7 +36,9 @@ export const GET: APIRoute = async () => {
   return respond({ ok: true, projects });
 };
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   let body: { name?: unknown };
   try {
     body = await request.json();
@@ -58,7 +62,9 @@ export const POST: APIRoute = async ({ request }) => {
   }
 };
 
-export const DELETE: APIRoute = async ({ request }) => {
+export const DELETE: APIRoute = async ({ request, cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   let body: { id?: unknown };
   try {
     body = await request.json();

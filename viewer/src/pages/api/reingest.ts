@@ -13,9 +13,8 @@
 //   ?pkg=<name>&ver=<v>  reingest exactly one (pkg, version)
 //   (no params)          reingest every archived bundle
 //
-// Auth: an admin action — authorized by the session-cookie middleware (the
-// route is not in middleware.ts's PUBLIC_PREFIXES, so only a logged-in admin
-// can reach it).
+// Auth: admin only — requireAdmin() (lib/auth.ts) on top of the middleware's
+// ADMIN_ONLY_PREFIXES gate.
 //
 // Response contract: 200 application/x-ndjson stream.
 // One JSON object per line. Final line is either:
@@ -30,10 +29,13 @@ import { Ingester, decode, type TypedNode } from "papyri-ingest";
 import { isSafeSegment } from "../../lib/paths.ts";
 import { getBackends } from "../../lib/backends.ts";
 import { respond, sha256Hex } from "../../lib/api-utils.ts";
+import { requireAdmin } from "../../lib/auth.ts";
 
 export const prerender = false;
 
-export const POST: APIRoute = async ({ url }) => {
+export const POST: APIRoute = async ({ url, cookies }) => {
+  const denied = await requireAdmin(cookies);
+  if (denied) return denied;
   const pkg = url.searchParams.get("pkg") ?? undefined;
   const ver = url.searchParams.get("ver") ?? undefined;
 

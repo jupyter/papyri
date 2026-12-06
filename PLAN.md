@@ -887,16 +887,6 @@ CI use the token path and pay their own compute.
   `redirect: "follow"`, so a 302 to a link-local address is followed and
   parse errors return part of the body in the 422. Use
   `redirect: "manual"` and re-run `isSafeUrl` on each hop.
-- **Admin endpoints carry no in-handler authorization.** `api/users.ts`,
-  `api/projects.ts`, `api/projects/members.ts`, `api/clear.ts`,
-  `api/clear-raw.ts`, `api/reingest.ts`, `api/stats.ts`,
-  `api/inventory.ts` and the `admin/*.astro` pages all trust
-  `middleware.ts`'s `ADMIN_ONLY_PREFIXES` string list, while every
-  `api/account/*` handler re-resolves the session itself and documents why
-  ("safe regardless of middleware wiring"). One route rename silently
-  exposes account creation. Add a `requireAdmin(cookies)` helper in
-  `lib/auth.ts` and use it in every admin handler. (`api/stats.ts` also
-  still documents itself as "No auth", which is now wrong.)
 - **No rate limiting on password login.** `api/auth/login.ts` calls
   `verifyLogin` with no lockout, backoff or failure counter. Argon2id makes
   stuffing slow, but that same cost makes a flood of login POSTs an
@@ -1359,6 +1349,11 @@ Findings are filed as open work above; what landed in this pass:
   `PAPYRI_AUTH_DB=/data/auth.db` alongside `PAPYRI_INGEST_DIR=/data`; upgrade
   path (online backup out of the old container) in `viewer/DEPLOY.md`;
   `tests/docker-config.test.ts` guards it.
+- In-handler admin authorization: `requireAdmin(cookies)` /
+  `requireAdminPage(Astro)` (`lib/auth.ts`) called by every admin API handler
+  and admin/nodes/ir-stats page, on top of the middleware prefix gate. Route
+  tiers moved to `lib/route-access.ts`; `tests/admin-route-guard.test.ts` fails
+  if a file under an admin prefix skips the check.
 - External (intersphinx) linking: `POST /api/inventory` +
   `ingest/src/inventory.ts` parser + `0001_external_inventory.sql` +
   `resolveExternalRefs` (`xref.ts`); admin UI `ExternalInventoryPanel.tsx`.
