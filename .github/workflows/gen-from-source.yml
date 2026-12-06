@@ -22,6 +22,14 @@ name: Gen from Source (Matrix)
 #   pypi_name    PyPI package name; if set and the tag is a plain release
 #                (e.g. v2.4.4, 9.3.0), the wheel is installed from PyPI instead
 #                of building from source, skipping install_cmd entirely
+#
+# Uploading: when the repository variable PAPYRI_UPLOAD_URL is set (e.g.
+# https://papyri.dev/api/bundle), the `upload` job sends every built bundle
+# there with GitHub OIDC trusted publishing — no stored secret. On the viewer,
+# register this repository + `gen-from-source.yml` as a trusted publisher for
+# each library listed below (one row per project); a bundle whose project has
+# no such row is refused. Without the variable (e.g. on forks) the job is
+# skipped and the run only produces artifacts.
 
 on:
   workflow_dispatch:
@@ -284,3 +292,41 @@ jobs:
         with:
           name: gen-source-all
           path: all-artifacts/
+
+  # ---------------------------------------------------------------------------
+  # Upload all built bundles to the viewer at $PAPYRI_UPLOAD_URL via trusted
+  # publishing. This is the only job with `id-token: write`, and it runs no
+  # third-party library code (the gen jobs above do), so nothing built from
+  # an upstream repository can mint an upload token.
+  # ---------------------------------------------------------------------------
+  upload:
+    needs: gen
+    if: ${{ !cancelled() && vars.PAPYRI_UPLOAD_URL != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.14"
+
+      - name: Install papyri
+        run: |
+          pip install uv
+          uv pip install --system .
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: gen-source-*
+          path: bundles/
+          merge-multiple: true
+
+      - name: Upload bundles
+        env:
+          PAPYRI_UPLOAD_URL: ${{ vars.PAPYRI_UPLOAD_URL }}
+        run: papyri upload --oidc bundles/*.papyri
