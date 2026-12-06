@@ -7,7 +7,8 @@
  * the raw archive (see PLAN.md "Storage invariant"); user accounts and login
  * sessions must survive those operations, so they live in their own database.
  *
- * Location: `PAPYRI_AUTH_DB`, defaulting to `~/.papyri/auth.db`.
+ * Location: `PAPYRI_AUTH_DB`, defaulting to `~/.papyri/auth.db` (see
+ * `auth-db-location.ts`, which also warns when it is not persistent).
  *
  * Schema (created on open, idempotent):
  *   users           — id, username (unique), password_hash, is_admin,
@@ -52,6 +53,7 @@
  */
 import { randomBytes, createHash } from "node:crypto";
 import { isValidRepository, normalizeWorkflowRef, parseJobWorkflowRef } from "./github-oidc.ts";
+import { authDbLocation } from "./auth-db-location.ts";
 // Type-only; erased at compile time. Both this and `better-sqlite3` ship native
 // bindings, so the concrete modules are loaded lazily via dynamic import (see
 // `argon2()` / `openAuthDb()`) rather than statically bundled by Vite.
@@ -1263,13 +1265,15 @@ let _cached: Promise<AuthDb> | null = null;
 async function openAuthDb(): Promise<AuthDb> {
   const fs = await import(/* @vite-ignore */ "node:fs");
   const path = await import(/* @vite-ignore */ "node:path");
-  const os = await import(/* @vite-ignore */ "node:os");
   const sqliteMod = (await import(/* @vite-ignore */ "better-sqlite3")) as {
     default: typeof BetterSqlite3;
   };
   const Database = sqliteMod.default;
 
-  const dbPath = process.env.PAPYRI_AUTH_DB ?? path.join(os.homedir(), ".papyri", "auth.db");
+  const location = authDbLocation();
+  const dbPath = location.path;
+  console.log(`[papyri] auth DB: ${dbPath}${location.isDefault ? " (default)" : ""}`);
+  if (location.warning) console.warn(`[papyri] WARNING: ${location.warning}`);
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new Database(dbPath) as BetterSqlite3.Database;
   db.pragma("journal_mode = WAL");

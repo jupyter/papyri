@@ -1818,3 +1818,16 @@ html[data-inline-members] .inline-members-list {
 .version-banner-dismiss:hover {
   color: var(--fg);
 }
+
+/* ---------------------------------------------------------------------------
+   Admin-only banner: the auth DB is not on a persistent volume.
+--------------------------------------------------------------------------- */
+.auth-db-warning {
+  max-width: 96rem;
+  margin: 0 auto;
+  padding: 0.55rem 1.25rem;
+  background: var(--warn-bg);
+  border-bottom: 1px solid var(--warn-border);
+  font-size: 0.9rem;
+  color: var(--fg);
+}

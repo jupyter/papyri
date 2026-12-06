@@ -6,12 +6,16 @@ import SettingsMenu from "./SettingsMenu.tsx";
 import UserMenu from "./UserMenu.tsx";
 import { getSessionUser } from "../lib/auth.ts";
 import { isStaticBuild } from "../lib/static.ts";
+import { authDbLocation } from "../lib/auth-db-location.ts";
 
 // A static snapshot has no sessions: never read the session cookie, and drop
 // both the avatar menu and the login link (there is nothing to log in to).
 const user = isStaticBuild() ? null : await getSessionUser(Astro);
 const authenticated = user !== null;
 const showLogin = !isStaticBuild();
+// Admins are the ones who can fix the deployment, so only they see the
+// "auth DB will be wiped on rebuild" banner (also logged at startup).
+const authDbWarning = user?.is_admin ? authDbLocation().warning : null;
 ---
 
 <header class="site-header">
@@ -39,3 +43,10 @@ const showLogin = !isStaticBuild();
     }
   </div>
 </header>
+{
+  authDbWarning && (
+    <div class="auth-db-warning" role="alert">
+      <strong>Auth DB is not persistent.</strong> {authDbWarning}
+    </div>
+  )
+}
