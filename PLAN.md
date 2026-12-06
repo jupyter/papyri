@@ -140,7 +140,14 @@ layers. Do not write CBOR into the bundle directory or JSON into the artifact.
 ## Python version
 
 - Minimum: **Python 3.13**. `requires-python = ">=3.13"`.
-- CI matrix: `3.14` only. Add newer versions later; don't carry legacy ones.
+- CI: unit tests run on `3.13`, `3.14` and `3.15`; the self-gen job
+  (`papyri gen` on papyri itself) runs on `3.15`; the numpy / scipy /
+  IPython / astropy gen jobs, lint, mypy and the weekly build-all-projects
+  workflow stay on `3.14` until their dependency stacks ship 3.15 wheels
+  everywhere. Add newer versions as they release; don't carry legacy ones.
+- 3.15 (final Oct 2026) passes the suite and produces an identical self-gen
+  bundle (modulo object addresses). Raising the floor to 3.15 would unlock
+  PEP 810 `lazy import` for the CLI's lazy-import pattern; not decided yet.
 
 ## Dependency notes
 
