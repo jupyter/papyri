@@ -1,13 +1,9 @@
+import annotationlib
 import inspect
 import json
 import re
 from dataclasses import dataclass
 from typing import Any
-
-try:
-    import annotationlib
-except ImportError:
-    annotationlib = None  # type: ignore[assignment]
 
 from .errors import TextSignatureParsingFailed
 from .node_base import Node, register
@@ -96,7 +92,7 @@ class Signature:
     """A wrapper around inspect utilities."""
 
     @classmethod
-    def from_str(cls, sig: str, /) -> "Signature":
+    def from_str(cls, sig: str, /) -> Signature:
         """
         Create signature from a string version.
 
@@ -123,31 +119,10 @@ class Signature:
 
         """
         self.target_item = target_item
-        if annotationlib is not None:
-            self._sig = inspect.signature(
-                target_item,
-                annotation_format=annotationlib.Format.STRING,
-            )
-        else:
-            # Python 3.13 fallback: inspect.signature returns evaluated
-            # annotations. Format them to strings to match 3.14 behavior.
-            raw = inspect.signature(target_item)
-            params = [
-                p.replace(
-                    annotation=inspect.formatannotation(p.annotation)
-                    if p.annotation is not inspect.Parameter.empty
-                    else p.annotation,
-                )
-                for p in raw.parameters.values()
-            ]
-            return_annotation = (
-                inspect.formatannotation(raw.return_annotation)
-                if raw.return_annotation is not inspect.Signature.empty
-                else raw.return_annotation
-            )
-            self._sig = raw.replace(
-                parameters=params, return_annotation=return_annotation
-            )
+        self._sig = inspect.signature(
+            target_item,
+            annotation_format=annotationlib.Format.STRING,
+        )
 
     def to_node(self) -> SignatureNode:
         kind = ""

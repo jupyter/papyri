@@ -802,7 +802,7 @@ class Patti:
             yield x
 
     @classmethod
-    def empty(cls, name: str = "anon") -> "Patti":
+    def empty(cls, name: str = "anon") -> Patti:
         """
         Build an empty :class:`Patti` instance.
 

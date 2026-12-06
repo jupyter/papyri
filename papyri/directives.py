@@ -836,7 +836,7 @@ def make_include_handler(
     doc_path: Path | None,
     doc_root: Path | None,
     warn: DirectiveWarn = _log_warn,
-) -> "Callable[[str, dict[str, str], str], list[Any]]":
+) -> Callable[[str, dict[str, str], str], list[Any]]:
     """Return an ``.. include::`` directive handler bound to the given path context.
 
     The returned callable has the standard ``(argument, options, content)``
@@ -979,7 +979,7 @@ def make_include_handler(
 
 def _resolve_nested_includes(
     node: Any,
-    inner_handler: "Callable[[str, dict[str, str], str], list[Any]]",
+    inner_handler: Callable[[str, dict[str, str], str], list[Any]],
 ) -> None:
     """Walk *node*'s subtree, splicing the result of *inner_handler* in place
     of any nested ``UnprocessedDirective(name="include")`` child."""

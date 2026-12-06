@@ -139,15 +139,15 @@ layers. Do not write CBOR into the bundle directory or JSON into the artifact.
 
 ## Python version
 
-- Minimum: **Python 3.13**. `requires-python = ">=3.13"`.
-- CI: unit tests run on `3.13`, `3.14` and `3.15`; the self-gen job
+- Minimum: **Python 3.14** (raised from 3.13, 2026-12). `requires-python = ">=3.14"`.
+- CI: unit tests run on `3.14` and `3.15`; the self-gen job
   (`papyri gen` on papyri itself) runs on `3.15`; the numpy / scipy /
   IPython / astropy gen jobs, lint, mypy and the weekly build-all-projects
   workflow stay on `3.14` until their dependency stacks ship 3.15 wheels
   everywhere. Add newer versions as they release; don't carry legacy ones.
 - 3.15 (final Oct 2026) passes the suite and produces an identical self-gen
-  bundle (modulo object addresses). Raising the floor to 3.15 would unlock
-  PEP 810 `lazy import` for the CLI's lazy-import pattern; not decided yet.
+  bundle (modulo object addresses). Raising the floor to 3.15 (PEP 810 `lazy
+  import` for the CLI) was considered and deferred in 2026-12.
 
 ## Dependency notes
 
@@ -1031,8 +1031,7 @@ TS. The prose around it has rotted:
   (2026-07) and `astro.config.mjs` is `output: "server"`; the tech table
   claims a Playwright smoke suite that is in no `package.json`; the
   architecture sketch says `astro.config.ts`.
-- **`Readme.md`** claims Python 3.14+ (`requires-python` is `>=3.13`; 3.14
-  is CI only) and describes gen as emitting `module/*.cbor` — the same
+- **`Readme.md`** describes gen as emitting `module/*.cbor` — the same
   stale encoding claim already flagged for `docs/IR.md`, but in the first
   file a contributor reads.
 - **Stale files.** `assets/` holds ~1.4 MB of screenshots referenced by

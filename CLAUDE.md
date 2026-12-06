@@ -86,8 +86,8 @@ service *could* be built later without a breaking change to the IR.
    JupyterLab extension.** Dangling references to `render.py`, `rich_render`,
    `textual`, `ipython`, `jlab`, `install`, `browse`, or `serve` should be
    deleted, not restored.
-4. **Python 3.13+.** `requires-python = ">=3.13"`. CI runs on 3.14.
-   Don't add shims for anything older than 3.13.
+4. **Python 3.14+.** `requires-python = ">=3.14"`. CI runs on 3.14 and 3.15.
+   Don't add shims for anything older than 3.14.
 5. **Verify locally before committing.** At minimum:
    ```
    pip install -e .

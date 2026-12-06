@@ -119,7 +119,7 @@ from .utils import (
 
 try:
     from . import ts
-except (ImportError, OSError):
+except ImportError, OSError:
     sys.exit("""
             Tree Sitter RST parser not available; reinstall papyri to pull
             the `tree-sitter` and `py-tree-sitter-rst` wheels from PyPI:
@@ -949,7 +949,7 @@ class Gen:
             filename = None
         try:
             lineno = inspect.getsourcelines(obj)[1]
-        except (TypeError, OSError):
+        except TypeError, OSError:
             lineno = None
 
         optionflags = 0
@@ -1824,7 +1824,7 @@ class Gen:
             sig: ObjectSignature | None
             try:
                 sig = ObjectSignature(target_item)
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 sig = None
             if sig is None and isinstance(target_item, type) and clinic_sig is not None:
                 with contextlib.suppress(TextSignatureParsingFailed):
