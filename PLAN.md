@@ -876,17 +876,6 @@ CI use the token path and pay their own compute.
 
 ## Open work — Security / hosting
 
-- **SSRF: intersphinx inventory fetch.** `viewer/src/pages/api/inventory.ts` /
-  `ingest/src/inventory.ts` fetch an admin-supplied `inventory_url`/`base_url`
-  with no host restriction (`isHttpUrl` permits internal/link-local hosts, e.g.
-  `http://169.254.169.254/…`). Admin-gated today (low risk), but a
-  metadata-endpoint SSRF vector on the multi-tenant hosted service. Block
-  private/link-local ranges and disable redirects to them before hosting.
-  2026-09: the IP-literal half is done, the redirect half is not — the
-  guard checks only the initial URL and `fetch` still runs with the default
-  `redirect: "follow"`, so a 302 to a link-local address is followed and
-  parse errors return part of the body in the 422. Use
-  `redirect: "manual"` and re-run `isSafeUrl` on each hop.
 - **No rate limiting on password login.** `api/auth/login.ts` calls
   `verifyLogin` with no lockout, backoff or failure counter. Argon2id makes
   stuffing slow, but that same cost makes a flood of login POSTs an
@@ -1354,6 +1343,12 @@ Findings are filed as open work above; what landed in this pass:
   and admin/nodes/ir-stats page, on top of the middleware prefix gate. Route
   tiers moved to `lib/route-access.ts`; `tests/admin-route-guard.test.ts` fails
   if a file under an admin prefix skips the check.
+- Intersphinx SSRF guard: `lib/safe-fetch.ts` — `isSafeUrl` (now also
+  IPv4-mapped IPv6, `::`, `0/8`, `100.64/10`, `*.localhost`) and `safeFetch`,
+  which fetches with `redirect: "manual"` and re-checks every hop (max 5).
+  `POST /api/inventory` uses it and no longer echoes parser errors (which can
+  quote the body) in its 422. Hostnames are not resolved, so DNS rebinding
+  remains out of scope.
 - External (intersphinx) linking: `POST /api/inventory` +
   `ingest/src/inventory.ts` parser + `0001_external_inventory.sql` +
   `resolveExternalRefs` (`xref.ts`); admin UI `ExternalInventoryPanel.tsx`.
