@@ -937,14 +937,8 @@ converge:
   `--verbose/-v`; parameter names shadow the builtin `exec` and the sibling
   commands `pack`/`upload`, which is why the body has to re-import them
   under aliases.
-- **`gen --fail` is accepted, documented, threaded into `gen_main`, and
-  never read.** Delete it (`--fail-early` is the real knob) or wire it.
-- **`gen --upload` bypasses the upload resolution chain.** It reads
-  `$PAPYRI_UPLOAD_URL` / `$PAPYRI_UPLOAD_TOKEN` itself and passes them as
-  *explicit* flags, which outrank everything in `_resolve_upload_params` —
-  so a configured `default_target` is silently ignored in favour of
-  localhost. Call `upload_func` with neither and add a `--to` passthrough.
-  `--pack` likewise hardcodes `strict=False, verbose=False`.
+- **`gen --pack` hardcodes `strict=False, verbose=False`.** No way to get
+  `pack -s` behaviour from `gen --pack`.
 - **Three error-reporting styles.** Clean `error: …` + `typer.Exit(1)`
   (lint, unpack, upload); raw uncaught tracebacks (pack's `_pack_one`,
   gen's `raise SystemExit(str)`, every graphstore-backed command); and
@@ -952,35 +946,6 @@ converge:
   which subcommand you happen to run. Also: pack's bulk mode aborts the
   whole loop on the first bad bundle where `upload` accumulates and
   continues.
-- **`upload --url` help states the opposite precedence to the code.** Help
-  says env var then `--to`; `_resolve_upload_params` evaluates
-  `url_flag or target_url or env`, i.e. `--to` wins — which is what the
-  docstring and CLAUDE.md say. Fix the help text.
-- **The four read commands crash on a fresh machine.**
-  `sqlite3.connect` *creates* an empty `papyri.db`; the schema belongs to
-  the TS ingester, so the first `store.glob(...)` raises `no such table:
-  nodes`. `describe.py`'s careful "Have you run `papyri upload` yet?"
-  message is unreachable because the failure happens earlier. Add a
-  "store not initialised" check in `GraphStore.__init__`.
-- **`GraphStore(link_finder=…)` is dead and `root` is ignored for the DB.**
-  `_link_finder` is stored and never read; all four callers pass `{}`. The
-  DB path is the module constant `GLOBAL_PATH`, so a different `root`
-  yields blobs from one tree and graph rows from another. Delete the
-  parameter, derive the DB from `root`, and decide whether the Python
-  readers should honour `PAPYRI_INGEST_DIR`/`PAPYRI_INGEST_DB` (today they
-  read the wrong store whenever the viewer is configured off-default).
-- **`lint`'s advertised LocalRef check never runs.** The help promises
-  unresolved-`LocalRef` reporting, but that check lives in
-  `_check_local_refs`, which `read_bundle_dir` invokes with `strict=False`
-  → `log.warning` only, never in the returned `issues`. `lint` also skips
-  `_assert_safe_urls`. Add `--strict` matching `pack -s` and route both
-  through it.
-- **Three definitions of `~/.papyri/data`** (`cli/pack.py`'s
-  `_DEFAULT_DATA_DIR`, `gen.py`'s inline `Path("~/.papyri/data")`, and
-  `config.data_dir`, which only `debug.py` imports), and two of the user
-  config path (`config.user_config_path` is entirely unused while
-  `user_config.py` defines its own unexpanded constant). Import from
-  `papyri.config` everywhere.
 - **`config_loader` has no real validation at a system boundary.**
   `sys.exit(...)` instead of `typer.Exit`; `conf["global"]` and
   `info.pop("module")` raise bare `KeyError` tracebacks; the
@@ -995,16 +960,6 @@ converge:
   creates a literal `~` directory) **and the only one using raw
   `input()`**, which raises `EOFError` under non-interactive CI. Use
   `typer.prompt`.
-- **Small items.** `pyproject.toml`'s `postingest` marker is unused and
-  tells you to run two deleted commands (`papyri ingest` + relink); its
-  coverage `omit` lists `papyri/examples/*`, a directory that does not
-  exist. `scripts/*.py` pin `#!/usr/bin/env python3.13` while CI runs 3.14.
-  `cli/about.py` duplicates `--version`/`-V` from a second `__version__`
-  source while `upload.py` reads `importlib.metadata`, so the User-Agent
-  and `papyri --version` can disagree — and `PAPYRI_VERSION`, documented in
-  CLAUDE.md as overriding that User-Agent, is never consulted. `find`
-  prints `SKIP …` to stdout where every other diagnostic goes to stderr,
-  and `find`/`diff` exit 0 even when nothing matched.
 - **`examples/papyri.toml` hardcodes `~/dev/papyri/docs`** for `docs_path`
   and `examples_folder`. Unlike `logo`, those are only `expanduser()`'d,
   not resolved against the config file's directory — so the verification
@@ -1083,6 +1038,39 @@ TS. The prose around it has rotted:
 
 Terse, grep-able record of what exists so future work doesn't re-derive it.
 Newest areas first; each line names the key symbol/file.
+
+### CLI papercuts (2026-12)
+
+From the 2026-09 CLI review above:
+
+- **Read commands work on a fresh machine.** `GraphStore(root, db=None)`
+  opens the DB with `mode=rw` (never creates it) and raises
+  `StoreNotInitialisedError` when the file or its `nodes` table is
+  missing; `cli/_common.open_store()` turns that into `error: …` +
+  exit 1 for `find`/`describe`/`diff` (`debug` just skips backrefs).
+  The dead `link_finder` parameter and `GLOBAL_PATH` are gone; the DB is
+  `root/papyri.db`. `papyri.config.ingest_dir` / `ingest_db` honour
+  `PAPYRI_INGEST_DIR` / `PAPYRI_INGEST_DB` like `viewer/src/lib/paths.ts`.
+- **Ingested blobs are plain CBOR.** The ingester's `new Encoder()` used
+  cbor-x's record extension (tag 0xDFFF), which cbor2 cannot decode, so
+  the Python readers had never been able to read an ingested blob. Now
+  `useRecords: false`. `describe`/`debug` import `papyri.ingested_doc` to
+  register tag 4010; `TreeVisitor` treats `ParamRef` as a leaf; `find`
+  no longer concatenates tuple + list.
+- `find` prints `SKIP` to stderr and exits 1 when nothing matched; `diff`
+  exits 1 when either version is not ingested.
+- `upload --url/--token` help now states the real precedence (flag, then
+  `--to`/`default_target`, then env, then localhost).
+- `gen --upload` calls `upload` with no URL/token so the normal resolution
+  chain applies; new `gen --to NAME` passthrough. Dead `gen --fail`
+  deleted (`--fail-early` is the knob).
+- `lint` reports dangling `LocalRef`s (`pack.find_dangling_local_refs`) and
+  disallowed URL schemes (`_lint_unsafe_urls`) as issues.
+- `~/.papyri/data` and the user config path come from `papyri.config`
+  everywhere. The upload User-Agent uses `papyri.__version__` (same as
+  `--version`) and honours `PAPYRI_VERSION`. Dropped the unused
+  `postingest` marker and the nonexistent coverage `omit` entry;
+  `scripts/*.py` shebangs are `python3`.
 
 ### Multi-agent review pass (2026-09)
 
