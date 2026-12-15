@@ -875,10 +875,6 @@ CI use the token path and pay their own compute.
 
 ## Open work — Security / hosting
 
-- **No rate limiting on password login.** `api/auth/login.ts` calls
-  `verifyLogin` with no lockout, backoff or failure counter. Argon2id makes
-  stuffing slow, but that same cost makes a flood of login POSTs an
-  effective CPU-exhaustion vector against a single-process Node server.
 - **WebAuthn RP identity falls back to the `Host` header.** `lib/passkey.ts`
   derives `rpID`/`expectedOrigin` from `new URL(request.url).hostname` when
   `PAPYRI_SITE` is unset, which under `@astrojs/node` standalone is
@@ -1318,6 +1314,13 @@ Findings are filed as open work above; what landed in this pass:
   fail-closed when unseeded (`PAPYRI_USERNAME`/`PAPYRI_PASSWORD`); dev-only demo
   admin gated by `PAPYRI_DEV_SEED`. Three-tier middleware (public / admin-only /
   signed-in / guest-browsable).
+- Password-login throttle (`lib/login-limiter.ts`, in memory, per process):
+  server-wide cap of 4 concurrent Argon2 verifications, and a per-username
+  lockout after 10 failures in 15 min (any submitted name, so no enumeration).
+  Both answer 429 + `Retry-After` before hashing. No per-IP limit: behind the
+  proxy the socket IP is the proxy's and `X-Forwarded-For` is spoofable. A
+  known username can be locked out of password login for one window; passkey
+  login is unaffected.
 - Per-user upload authz: `users.is_admin`, `projects`/`project_members`,
   personal `upload_tokens` (SHA-256 stored) minted at `/settings`; `PUT
   /api/bundle` authenticates bearer → principal, authorizes per `module`
