@@ -44,3 +44,6 @@ submodules = [ "io", "io.fits",]
 # handler is registered under the lowercase ``note`` only, so the capitalised
 # spelling has no handler. Keep its body verbatim as a code block.
 Note = 'papyri.directives:code_handler'
+# ``.. todo::`` (sphinx.ext.todo) is hidden unless a Sphinx build sets
+# todo_include_todos; they are maintainer notes, so drop them.
+todo = 'papyri.directives:drop'

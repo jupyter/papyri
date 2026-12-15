@@ -757,6 +757,10 @@ class DirectiveVisiter(TreeReplacer):
             "versionadded": versionadded_handler,
             "versionchanged": versionchanged_handler,
             "deprecated": deprecated_handler,
+            # Sphinx >= 7.3 hyphenated spellings of the three above.
+            "version-added": versionadded_handler,
+            "version-changed": versionchanged_handler,
+            "version-deprecated": deprecated_handler,
             "code-block": code_handler,
             # Docutils alias of ``code-block``; common in IPython/Sphinx docs
             # as ``.. sourcecode:: ipython``.

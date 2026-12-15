@@ -812,6 +812,24 @@ def test_seealso_field_list_body_is_content_not_options() -> None:
     assert "Friendly" in repr(out)
 
 
+@pytest.mark.parametrize(
+    "name, kind",
+    [
+        ("version-added", "versionadded"),
+        ("version-changed", "versionchanged"),
+        ("version-deprecated", "deprecated"),
+    ],
+)
+def test_hyphenated_version_directives(name: str, kind: str) -> None:
+    # Sphinx >= 7.3 spellings (astropy uses ``.. version-changed::``).
+    from papyri.ts import parse
+
+    (section,) = parse(f"T\n=\n\n.. {name}:: 1.0\n\n   body\n".encode(), "t")
+    (out,) = _make_visitor().visit(section).children
+    assert isinstance(out, Admonition)
+    assert out.kind == kind
+
+
 # ---------------------------------------------------------------------------
 # :ref: role resolution via doc_targets
 # ---------------------------------------------------------------------------
