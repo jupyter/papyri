@@ -24,6 +24,13 @@ anything tries to encode them. The contract works as designed:
 
 ### 1. `Directive` (raw / generic) — `nodes.py:309`
 
+> **Status (2026-12):** resolved differently from the proposal below.
+> `Directive` is now a staging-only node: it serializes to JSON (gen keeps
+> it in the bundle directory) but has no CBOR tag, so it can never reach a
+> packed artifact; `Bundle.validate()` makes pack/lint fail on it. The
+> viewer's generic directive renderer is gone. See the directive invariant
+> in `PLAN.md`.
+
 The "unknown directive" fallback. `tree.py:790-794` appends to
 `_MISSING_DIRECTIVES`, logs `TODO: <name>`, and emits
 `Directive.from_unprocessed(...)`. The viewer at `render-node.ts:214-221`

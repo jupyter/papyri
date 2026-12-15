@@ -45,8 +45,6 @@ def _coerce_field(ann: Any, val: Any) -> Any:
 class Node(Base):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         tt = get_type_hints(type(self))  # type: ignore[arg-type]
-        if type(self).__name__ == "Directive":
-            tt = {k: v for k, v in tt.items() if k != "type"}
         for attr, val in zip(tt, args, strict=False):
             setattr(self, attr, _coerce_field(tt[attr], val))
         for k, v in kwargs.items():
@@ -55,8 +53,19 @@ class Node(Base):
         if hasattr(self, "_post_deserialise"):
             self._post_deserialise()
 
+    def _no_wire_form(self) -> str:
+        return (
+            f"{type(self).__name__} is a staging-only node with no CBOR tag; "
+            f"it may appear in the JSON bundle directory but never in a packed "
+            f"artifact"
+        )
+
     def cbor(self, encoder: Any) -> None:
-        tag = TAG_MAP[type(self)]
+        # Staging-only nodes (e.g. an unhandled ``Directive``) are JSON-only:
+        # they have no CBOR tag, so they structurally cannot be packed.
+        tag = TAG_MAP.get(type(self))
+        if tag is None:
+            raise UnpackableNode(self._no_wire_form())
         attrs = get_type_hints(type(self))  # type: ignore[arg-type]
         values = []
         for k in attrs:
@@ -112,6 +121,10 @@ class Node(Base):
         )
 
 
+class UnpackableNode(NotImplementedError):
+    """Raised when encoding a staging-only (JSON-only) node to CBOR."""
+
+
 class UnserializableNode(Node):
     """
     Base for Node subclasses that are purely in-memory intermediates and must
@@ -155,25 +168,37 @@ def indent(text: str, marker: str = "   |") -> str:
     return "\n".join(marker + l for l in lines)
 
 
+def find_untagged_nodes(obj: Any, path: str = "") -> list[tuple[str, Node]]:
+    """Every node under *obj* that has no CBOR tag, with its field path.
+
+    Untagged nodes are staging-only (e.g. an unhandled ``Directive``): legal
+    in the lenient JSON bundle directory, structurally impossible in the
+    packed IR. Used by the packed root's ``validate`` so the error names every
+    offender at once, not just the first one the CBOR encoder trips on.
+    """
+    found: list[tuple[str, Node]] = []
+    if isinstance(obj, Node):
+        # ``_drop_in_cbor`` nodes (``Comment``) are untagged too, but the
+        # encoder filters them out of the artifact by design.
+        if getattr(type(obj), "_drop_in_cbor", False):
+            return found
+        if type(obj) not in TAG_MAP:
+            found.append((path or "<root>", obj))
+        for k in get_type_hints(type(obj)):  # type: ignore[arg-type]
+            found.extend(find_untagged_nodes(getattr(obj, k), f"{path}.{k}"))
+    elif isinstance(obj, (list, tuple)):
+        for i, item in enumerate(obj):
+            found.extend(find_untagged_nodes(item, f"{path}[{i}]"))
+    elif isinstance(obj, dict):
+        for key, item in obj.items():
+            found.extend(find_untagged_nodes(item, f"{path}[{key!r}]"))
+    return found
+
+
 def _invalidate(obj: Any, depth: int = 0) -> str | None:
     """
     Recursively validate type anotated classes.
     """
-
-    # An unhandled ``Directive`` (the catch-all carrier gen emits when no
-    # handler is registered) has no serializable representation. Reject it here
-    # — during the per-object ``validate()`` that gen already runs inside its
-    # error-handling window — so the failure surfaces (and ``--fail-early``
-    # trips) before the whole bundle is built and packed, instead of deep in the
-    # write/pack step. We raise rather than return a string so the node's own
-    # message (naming the offending directive) reaches the user verbatim.
-    #
-    # This is keyed on ``_reject_at_validate``, not the broader
-    # ``_dont_serialise``: pure in-memory intermediates (``UnprocessedDirective``
-    # & co.) are still present in trees that ``validate()`` legitimately runs on
-    # before the directive-visiting pass replaces them, so they must pass here.
-    if getattr(obj, "_reject_at_validate", False):
-        raise NotImplementedError(obj._why_unserializable())
 
     annotations = get_type_hints(type(obj))  # type: ignore[arg-type]
     for k, v in annotations.items():

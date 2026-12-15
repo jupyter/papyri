@@ -72,6 +72,7 @@ from .error_collector import (
     W_DOCTEST_SYNTAX,
     W_MODULE_DOCSTRING,
     W_NUMPYDOC_PARSE,
+    W_OBJECT_DROPPED,
     W_RST_PARSE,
     W_SECTION_HEADING_NORMALIZED,
     W_SEE_ALSO_SYNTAX,
@@ -1110,15 +1111,17 @@ class Gen:
             assert p.is_file()
             parts = p.relative_to(path).parts
             assert parts[-1].endswith("rst")
+            key = ":".join(parts)[:-4]
             try:
                 data = ts.parse(p.read_bytes(), str(p), warn=self._rst_warner(str(p)))
-            except ts.TreeSitterParseError as e:
-                self.log.warning("Could not parse %s:%d, skipping: %s", p, e.line, e)
-                continue
             except Exception as e:
-                self.log.warning("Could not parse %s, skipping: %s", p, e)
+                where = f"{p}:{e.line}" if isinstance(e, ts.TreeSitterParseError) else p
+                self.diagnostics.emit(
+                    W_OBJECT_DROPPED,
+                    key,
+                    f"could not parse {where}, page dropped ({type(e).__name__}: {e})",
+                )
                 continue
-            key = ":".join(parts)[:-4]
             first_title = next(
                 (section_title_text(s.title) for s in data if s.title), None
             )
@@ -1209,7 +1212,11 @@ class Gen:
                 except Exception as e:
                     if self.config.early_error:
                         raise
-                    self.log.warning("Could not process %s, skipping: %s", p, e)
+                    self.diagnostics.emit(
+                        W_OBJECT_DROPPED,
+                        key,
+                        f"could not build IR, page dropped ({type(e).__name__}: {e})",
+                    )
                     continue
                 # Only register the toctree references after the doc validates
                 # — otherwise a failed doc can still seed `trees` with itself
@@ -2270,8 +2277,11 @@ class Gen:
             except Exception as _post_err:
                 if self.config.early_error:
                     raise
-                self.log.warning(
-                    "Error post-processing %s, skipping: %s", qa, _post_err
+                self.diagnostics.emit(
+                    W_OBJECT_DROPPED,
+                    qa,
+                    f"could not build IR, object dropped "
+                    f"({type(_post_err).__name__}: {_post_err})",
                 )
         if error_collector._unexpected_errors:
             self.log.info(

@@ -31,10 +31,9 @@ def test_parse_blocks(target: str, type_: type[Any], at_least: int) -> None:
     assert len(filtered) >= at_least
 
 
-def test_validate_rejects_unhandled_directive() -> None:
-    # A terminal Directive (the unhandled fall-through) must fail validation so
-    # gen fails fast — during per-object validate(), before write/pack — and the
-    # message names the offending directive.
+def test_validate_accepts_unhandled_directive() -> None:
+    # A Directive is legal in the lenient tree (it is kept verbatim in the
+    # JSON bundle); only the packed ``Bundle`` root rejects it.
     sec = Section(
         children=[
             Directive(name="someunknown", args=None, options={}, value="x", children=[])
@@ -43,8 +42,7 @@ def test_validate_rejects_unhandled_directive() -> None:
         level=1,
         target=None,
     )
-    with pytest.raises(NotImplementedError, match="someunknown"):
-        sec.validate()
+    sec.validate()
 
 
 def test_validate_tolerates_unprocessed_directive() -> None:

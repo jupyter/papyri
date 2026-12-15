@@ -113,17 +113,15 @@ support can be added per demand.
 **No directive reaches the packed IR; none is silently discarded.**
 Directives are a source-format construct (an RST-ism — MyST has its own):
 they must not leak into the packed artifact, for the same reason
-Python-isms must not leak into the wire encoding. Target state: gen keeps
-unhandled directives verbatim in the *lenient* bundle directory
-(`Directive.from_unprocessed` — inspectable, available to tooling), and
-`papyri pack` / `papyri lint` fail while any `Directive` node remains.
-(Current code differs, and is *worse* than previously recorded here:
-`Directive` is an `UnserializableNode` with `_reject_at_validate`, so
-`doc_blob.validate()` raises at gen time — but under the default
-`--fail-early=False` that exception lands in the per-object catch and the
-whole host object is **silently dropped** from the bundle; only
-`--fail-early` produces the hard failure. 2026-07 audit, finding N3; see
-the enforcement item below.)
+Python-isms must not leak into the wire encoding. Enforced *structurally*,
+not by a lint: `Directive` is a staging-only node — a plain JSON node that
+gen keeps verbatim in the lenient bundle directory (inspectable, available
+to tooling) but that has **no CBOR tag**, so the encoder cannot emit it.
+`Bundle` is the packed root and its `validate()` rejects every untagged node
+beneath it (all at once, with field paths), so `papyri pack` and `papyri
+lint` fail while any `Directive` remains. The same rule covers any future
+staging-only node: lenient-only means "no tag". (Untagged `_drop_in_cbor`
+nodes — `Comment` — are the one exception: the encoder filters them.)
 Every directive must be explicitly handled by pack time: by a built-in handler,
 a project-registered handler (see the `DirectiveContext` plugin API), or an
 explicit maintainer decision to unwrap or drop (via config). Dropping is
@@ -338,7 +336,7 @@ layers. Do not write CBOR into the bundle directory or JSON into the artifact.
   rather than partial-binding at registration. Add error isolation at
   dispatch: a failing user handler should emit a coded diagnostic
   (`E-directive-handler-failed`) and fall back to
-  `Directive.from_unprocessed`, not abort gen (which `early_error=True`
+  a staging-only `Directive`, not abort gen (which `early_error=True`
   does today). Resolve and validate the handler registry once per gen run —
   today `obj_from_qualname` re-imports/re-instantiates per documented
   object and never checks callability — which is also where entry-point
@@ -357,15 +355,15 @@ layers. Do not write CBOR into the bundle directory or JSON into the artifact.
   path for a doc to *pin* a specific version when it means one, plus an
   enforcement point that pins are well-formed once cross-package version data
   is threaded through.
-- **Enforce the directive invariant.** Four parts, sharpened by the
-  2026-07 gen conformance review.
-  (a) Invert the strictness boundary first: make `Directive` a normal
-  registered, JSON-serializable staging node (drop `_reject_at_validate`
-  and the fail-fast docstring in `nodes.py`), then add a leftover-Directive
-  scan to `lint_bundle`'s node loop and run it on the pack path — today the
-  check is unimplementable because a `Directive` can never be read back
-  from disk. A check on bundle *content*, not gen-time error records (the
-  reverted gate in the done log gated on stale records; this doesn't).
+- **Enforce the directive invariant.** Remaining parts, sharpened by the
+  2026-07 gen conformance review ((a), the strictness inversion, is done —
+  see the Pack / lint done log).
+  (a') Make the lenient/packed split visible to mypy, not just at runtime:
+  today the node classes are shared, so `FlowContent` / `SectionContent`
+  admit `Directive` on both sides and only `Bundle.validate()` + the missing
+  CBOR tag reject it. A static split means parametrizing the container
+  nodes over their content type (or a parallel packed hierarchy) — large,
+  deferred until it is clearly worth it.
   (b) Config: teach the `[global.directives]` value parser (the
   `obj_from_qualname` loop in `tree.py`) to accept literal `"drop"` /
   `"unwrap"` — the unwrap primitive already exists (`container_handler`,
@@ -1293,6 +1291,13 @@ Findings are filed as open work above; what landed in this pass:
   `find_orphan_docs`/`_warn_orphan_docs` (warn); numpy smoke tests.
 - Silent-drop→hard-pack-failure gate tried and reverted (gen/pack are separate
   steps; pack must not gate on a stale gen-time error record).
+- Directive invariant, strictness inverted (2026-12): `Directive` is a
+  staging-only JSON node with no CBOR tag (was an `UnserializableNode` whose
+  `validate()` rejection made lenient gen silently drop the host object).
+  Gen keeps it in the bundle directory; `Bundle.validate()` rejects any
+  untagged node with its path, so pack/lint fail; `gen_ir_schema.py` lists
+  only tagged nodes. Gen's lenient per-object/per-page catches now emit
+  `W-object-dropped` (error by default) instead of a bare log line.
 
 ### Ingest (TypeScript)
 - Dropped directory-based ingest: `ingestBundle(node)` (decoded packed

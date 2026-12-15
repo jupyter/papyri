@@ -413,6 +413,11 @@ The diagnostic codes papyri currently emits:
      - A ``:ghpull:``/``:ghissue:`` role was used but ``[meta].github_slug``
        is not set, so the reference renders as plain ``#N`` text instead of a
        GitHub link.
+   * - ``W-object-dropped``
+     - ``error``
+     - Gen hit an unexpected error while building an object's or narrative
+       page's IR and left it out of the bundle (lenient mode; with
+       ``--fail-early`` the error is raised instead).
    * - ``W-doctest-syntax``
      - ``error``
      - An example/doctest block could not be parsed into tokens.

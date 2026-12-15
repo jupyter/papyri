@@ -201,55 +201,45 @@ def test_encoder_is_byte_deterministic() -> None:
     assert encoder.encode(sec) == encoder.encode(sec)
 
 
-def test_directive_is_not_serializable() -> None:
-    # An unhandled directive must never reach the IR: both CBOR and JSON
-    # serialization refuse it, and the error names the offending directive so
-    # the maintainer knows which handler to register.
-    import pytest
+def _unknown_directive() -> Any:
+    from papyri.nodes import Directive, Paragraph
 
-    from papyri.nodes import Directive
-
-    d = Directive(
+    return Directive(
         name="someunknowndirective",
         args=None,
-        options={},
+        options={"k": "v"},
         value="body",
-        children=[],
+        children=[Paragraph([Text("body")])],
     )
 
-    with pytest.raises(NotImplementedError, match="someunknowndirective"):
-        encoder.encode(d)
-    with pytest.raises(NotImplementedError, match="someunknowndirective"):
-        d.to_json()
 
-
-def test_nested_directive_is_not_serializable() -> None:
-    # The refusal must also fire when the directive is nested inside another
-    # node, on both the CBOR path (recursive encode) and the JSON path
-    # (recursive node_serializer.serialize via to_dict/to_json).
-    import pytest
-
-    from papyri.nodes import Directive
-
+def test_directive_roundtrips_through_json() -> None:
+    # A Directive is a staging-only node: gen keeps it verbatim in the
+    # lenient JSON bundle directory, so it must read back unchanged.
     sec = Section(
-        children=[
-            Directive(
-                name="someunknowndirective",
-                args=None,
-                options={},
-                value="body",
-                children=[],
-            )
-        ],
+        children=[_unknown_directive()],
         title=(Text("Sec"),),
         level=1,
         target=None,
     )
+    assert Section.from_json(sec.to_json()) == sec
 
-    with pytest.raises(NotImplementedError, match="someunknowndirective"):
+
+def test_directive_has_no_cbor_form() -> None:
+    # ...but it has no CBOR tag, so it structurally cannot be packed, alone
+    # or nested; the error names the offending directive.
+    import pytest
+
+    from papyri.node_base import TAG_MAP, UnpackableNode
+    from papyri.nodes import Directive
+
+    assert Directive not in TAG_MAP
+    d = _unknown_directive()
+    with pytest.raises(UnpackableNode, match="someunknowndirective"):
+        encoder.encode(d)
+    sec = Section(children=[d], title=(Text("Sec"),), level=1, target=None)
+    with pytest.raises(UnpackableNode, match="someunknowndirective"):
         encoder.encode(sec)
-    with pytest.raises(NotImplementedError, match="someunknowndirective"):
-        sec.to_json()
 
 
 def test_serializer_raises_instead_of_writing_null_on_type_mismatch() -> None:

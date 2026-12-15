@@ -18,9 +18,10 @@ staging area and the fully-typed ``Bundle`` Node that ``papyri pack`` produces.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Self
 
 from .doc import GeneratedDoc
-from .node_base import Node, register
+from .node_base import Node, UnpackableNode, find_untagged_nodes, register
 from .nodes import Section, TocTree
 
 PACK_FORMAT_VERSION = 1
@@ -64,3 +65,21 @@ class Bundle(Node):
     examples: dict[str, Section]
     assets: dict[str, bytes]
     toc: tuple[TocTree, ...]
+
+    def validate(self) -> Self:
+        # ``Bundle`` is the packed root: what ``papyri pack`` CBOR-encodes.
+        # The node classes below it are shared with the lenient bundle
+        # directory, whose unions also admit staging-only nodes (an unhandled
+        # ``Directive``). Those have no CBOR tag, so the encoder could never
+        # emit them; reject them here, all at once and with their paths.
+        leftovers = find_untagged_nodes(self)
+        if leftovers:
+            shown = "\n".join(
+                f"  {path}: {node._no_wire_form()}" for path, node in leftovers[:20]
+            )
+            more = f"\n  (+{len(leftovers) - 20} more)" if len(leftovers) > 20 else ""
+            raise UnpackableNode(
+                f"bundle {self.module} {self.version} contains {len(leftovers)} "
+                f"staging-only node(s) with no packed form:\n{shown}{more}"
+            )
+        return super().validate()

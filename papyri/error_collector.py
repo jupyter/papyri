@@ -215,6 +215,15 @@ W_MISSING_GITHUB_SLUG = _register(
     "so the reference is rendered as plain '#N' text instead of a GitHub link.",
 )
 
+W_OBJECT_DROPPED = _register(
+    "W-object-dropped",
+    Severity.ERROR,
+    "Gen hit an unexpected error while building an object's or narrative "
+    "page's IR and left it out of the bundle (lenient mode; with "
+    "--fail-early the error is raised instead). Never silent: the page is "
+    "missing from the output, so this defaults to error.",
+)
+
 
 def _validate_code(code: str) -> None:
     if code not in DIAGNOSTICS:

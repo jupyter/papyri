@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .bundle import IR_SCHEMA_VERSION, PACK_FORMAT_VERSION, Bundle, BundleManifest
-from .node_base import Node
+from .node_base import Node, UnpackableNode
 from .nodes import Image, Link, LocalRef, encoder, iter_crossrefs
 from .serde import get_type_hints
 
@@ -480,7 +480,10 @@ def read_bundle_dir(
         assets=assets,
         toc=toc,
     )
-    bundle.validate()
+    try:
+        bundle.validate()
+    except UnpackableNode as exc:
+        raise BundleError(str(exc)) from exc
     _check_toc_refs(bundle)
     _check_local_refs(bundle, strict=strict)
     if strict:

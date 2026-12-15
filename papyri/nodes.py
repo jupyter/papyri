@@ -477,29 +477,28 @@ class ListItem(Node):
     children: tuple[FlowContent | PhrasingContent | DefList | UnprocessedDirective, ...]
 
 
-class Directive(UnserializableNode):
-    """Transient carrier for an RST directive papyri has no handler for.
+class Directive(Node):
+    """Staging-only carrier for an RST directive papyri has no handler for.
 
-    ``DirectiveVisiter`` emits one of these when it meets a directive name with
-    no registered handler, purely so the *name* survives long enough to be
-    reported. A ``Directive`` is deliberately **not serializable**: encoding one
-    (to CBOR or JSON) raises and names the offending directive. That forces the
-    maintainer to register at least a drop or verbatim handler for it (e.g.
-    ``papyri.directives:drop`` to discard it, or ``papyri.directives:code_handler``
-    to keep its body verbatim) before the bundle can be produced — an unhandled
-    directive can never silently leak into the IR.
+    ``DirectiveVisiter`` emits one of these when it meets a directive name
+    with no registered handler. It is an ordinary JSON node, so gen keeps it
+    verbatim in the lenient bundle directory (inspectable with ``papyri
+    debug``, reportable by ``papyri lint``) instead of failing or dropping the
+    host object.
+
+    It deliberately has **no CBOR tag**: directives are an RST source
+    construct and have no wire form, so ``papyri pack`` cannot encode one.
+    That is structural, not a check — a bundle containing a ``Directive``
+    cannot be turned into an artifact until every directive is handled (a
+    built-in handler, a project-registered one, or an explicit ``drop`` /
+    verbatim mapping in ``[global.directives]``).
 
     ``name`` is the directive name (e.g. ``"plot"``); ``args`` is the argument
     line; ``options`` holds the ``:key: value`` option block; ``value`` is the
-    raw body text; ``children`` holds any parsed child nodes.
+    raw body text; ``children`` holds the parsed (and directive-visited) body.
     """
 
     type = "directive"
-    # Unlike the in-memory intermediates (UnprocessedDirective &c.), a Directive
-    # is a *terminal* node — nothing replaces it later — so its presence in a
-    # tree is always a bug. Make ``validate()`` reject it (see node_base) so gen
-    # fails fast instead of only at write/pack time.
-    _reject_at_validate: ClassVar[bool] = True
     name: str
     args: str | None
     options: dict[str, str]
@@ -508,19 +507,14 @@ class Directive(UnserializableNode):
         default_factory=tuple
     )
 
-    def _why_unserializable(self) -> str:
+    def _no_wire_form(self) -> str:
         return (
-            f"refusing to serialize unhandled directive {self.name!r}: papyri has "
-            f"no handler registered for it, so its content has no representation "
-            f"in the IR. Register a handler for {self.name!r} in the "
-            f"[global.directives] table of your papyri config — e.g. "
-            f"{self.name!r} = 'papyri.directives:drop' to drop it, or "
-            f"'papyri.directives:code_handler' to keep the body verbatim."
+            f"unhandled directive {self.name!r} cannot be packed: directives "
+            f"have no representation in the packed IR. Register a handler for "
+            f"{self.name!r} in the [global.directives] table of your papyri "
+            f"config — e.g. {self.name!r} = 'papyri.directives:drop' to drop "
+            f"it, or 'papyri.directives:code_handler' to keep the body verbatim."
         )
-
-    @classmethod
-    def from_unprocessed(cls, up: UnprocessedDirective) -> Directive:
-        return cls(up.name, up.args, up.options, up.value, up.children)
 
 
 class UnprocessedDirective(UnserializableNode):

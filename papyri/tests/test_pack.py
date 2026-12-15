@@ -958,6 +958,34 @@ def test_toc_bundle_field_is_tuple(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+def _bundle_with_directive() -> Bundle:
+    from papyri.nodes import Directive, Section
+
+    doc = _minimal_narrative_doc()
+    doc.arbitrary = (Section([Directive("someunknown", None, {}, "body", [])], ()),)
+    return _make_bundle_node(narrative={"index": doc})
+
+
+def test_bundle_validate_rejects_directive() -> None:
+    """``Bundle`` is the packed root: a staging-only Directive anywhere under
+    it fails validation, with its path, before the encoder is reached."""
+    from papyri.node_base import UnpackableNode
+
+    with pytest.raises(UnpackableNode, match="someunknown") as exc:
+        _bundle_with_directive().validate()
+    assert ".narrative['index'].arbitrary[0].children[0]" in str(exc.value)
+
+
+def test_pack_rejects_bundle_dir_with_directive(tmp_path: Path) -> None:
+    """Gen keeps unhandled directives in the JSON bundle; pack refuses it."""
+    bundle = _bundle_with_directive()
+    root = _make_minimal_bundle_dir(tmp_path / "b")
+    (root / "docs").mkdir()
+    (root / "docs" / "index").write_bytes(bundle.narrative["index"].to_json())
+    with pytest.raises(BundleError, match="someunknown"):
+        make_artifact_from_dir(root)
+
+
 def test_lint_bundle_clean() -> None:
     """A clean bundle returns no issues."""
     bundle = _make_bundle_node()

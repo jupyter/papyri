@@ -58,7 +58,13 @@ def _flatten(ann: typing.Any, out: set[str], inside_array: bool) -> bool:
         out.add(PRIMITIVE_NAMES[ann])
         return False
     if isinstance(ann, type) and issubclass(ann, Node):
-        out.add(ann.__name__)
+        # Only tagged nodes exist in the packed IR. Staging-only node types
+        # (e.g. ``Directive``) appear in the lenient annotations but have no
+        # CBOR tag, so the viewer can never observe them.
+        # ``_drop_in_cbor`` nodes (``Comment``) are filtered out by the
+        # encoder, so they never reach the viewer either.
+        if ann in TAG_MAP:
+            out.add(ann.__name__)
         return False
     # Anything else (custom dict-ish payloads, etc.) — call it 'object' so the
     # pill at least appears.

@@ -519,7 +519,7 @@ def test_narrative_grid_directive_does_not_drop_index(tmp_path: Path) -> None:
     ``Directive`` nodes that tripped ``blob.validate()``; in lenient mode the
     whole ``index.rst`` was skipped, and ``make_tree`` then lost its root and
     collapsed the toc to a single fallback leaf. End-to-end check that
-    sphinx-design directives are silently dropped and the toc stays intact.
+    sphinx-design directives are dropped and the toc stays intact.
     """
     docs = tmp_path / "docs"
     (docs / "section").mkdir(parents=True)
@@ -570,24 +570,20 @@ def test_doctest_parser_accepts_pytest_doctestplus_options() -> None:
     assert any(isinstance(b, doctest.Example) for b in blocks)
 
 
-def test_lenient_narrative_skip_drops_doc_and_continues(
-    tmp_path: Path,
-) -> None:
-    """A doc that fails ``validate()`` is skipped in lenient mode, not fatal.
+def test_unknown_directive_is_kept_in_lenient_bundle(tmp_path: Path) -> None:
+    """An unregistered directive no longer costs the whole page.
 
-    In lenient mode (``early_error = false``) gen drops a single narrative
-    page that fails to validate (e.g. one carrying an unregistered directive
-    whose terminal ``Directive`` node trips ``blob.validate()``) and keeps
-    going, rather than aborting the whole run. The bad page is absent from the
-    output while sibling pages still make it through.
+    Gen keeps it verbatim as a staging-only ``Directive`` node in the JSON
+    bundle (where it is inspectable); ``papyri pack`` is what refuses it,
+    since ``Directive`` has no CBOR tag.
     """
+    import json
+
     docs = tmp_path / "docs"
     docs.mkdir()
-    # 'completely-unregistered' has no handler and isn't in
-    # _SPHINX_ONLY_DIRECTIVES, so its Directive node trips validate().
     (docs / "index.rst").write_text(
         "Title\n=====\n\n"
-        ".. completely-unregistered::\n\n"
+        ".. completely-unregistered:: arg\n\n"
         "   body\n\n"
         ".. toctree::\n\n"
         "   page\n"
@@ -599,12 +595,43 @@ def test_lenient_narrative_skip_drops_doc_and_continues(
     config.early_error = False
     gen = Gen(False, config=config)
     gen._meta = {"version": "1.0", "module": "nptest"}
-    # Must not raise: the bad page is dropped, gen keeps going.
     gen.collect_narrative_docs()
 
-    # The failing page was skipped; the valid sibling survived.
+    assert "index" in gen.docs
+    assert "page" in gen.docs
+    assert not gen.diagnostics.has_errors, gen.diagnostics.records
+    raw = json.dumps(json.loads(gen.docs["index"]))
+    assert '"name": "completely-unregistered"' in raw
+
+
+def _boom_handler(args: Any, options: Any, value: Any) -> list[Any]:
+    raise RuntimeError("boom")
+
+
+def test_lenient_narrative_drop_emits_diagnostic(tmp_path: Path) -> None:
+    """A page gen cannot build is dropped in lenient mode, but never silently:
+    ``W-object-dropped`` (error by default) names it, so gen exits non-zero."""
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "index.rst").write_text(
+        "Title\n=====\n\n.. boom::\n\n   body\n\n.. toctree::\n\n   page\n"
+    )
+    (docs / "page.rst").write_text("Page\n====\n\nhi\n")
+
+    config = Config(dry_run=True, dummy_progress=True, execute_doctests=False)
+    config.docs_path = str(docs)
+    config.early_error = False
+    config.directives = {"boom": "papyri.tests.test_gen:_boom_handler"}
+    gen = Gen(False, config=config)
+    gen._meta = {"version": "1.0", "module": "nptest"}
+    gen.collect_narrative_docs()
+
     assert "index" not in gen.docs
     assert "page" in gen.docs
+    dropped = [r for r in gen.diagnostics.records if r["code"] == "W-object-dropped"]
+    assert [r["target"] for r in dropped] == ["index"]
+    assert dropped[0]["severity"] == "error"
+    assert gen.diagnostics.has_errors
 
 
 def test_numpydoc_unknown_section_does_not_raise() -> None:

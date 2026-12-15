@@ -19,9 +19,10 @@ base_types = {int, str, bool, type(None)}
 
 
 def serialize(instance: Any, annotation: Any) -> Any:
-    # Nodes flagged unserializable (e.g. an unhandled ``Directive``) have no IR
-    # representation. ``cbor``/``to_json`` reject the top-level case; this guard
-    # rejects them when nested inside another node's fields.
+    # In-memory intermediates (``UnserializableNode``, e.g. an
+    # ``UnprocessedDirective``) have no representation at all. ``cbor``/
+    # ``to_json`` reject the top-level case; this guard rejects them when
+    # nested inside another node's fields.
     if getattr(instance, "_dont_serialise", False):
         raise NotImplementedError(instance._why_unserializable())
     try:
