@@ -179,7 +179,15 @@ def admonition_helper(
     """
     This is a helper to return admonition.
     """
-    assert not options
+    # Admonitions only take docutils' generic ``:class:`` / ``:name:``
+    # options (presentation-only, ignored here). The parser reads any leading
+    # field-list-shaped body line as an option, e.g. scipy.special's
+    # ``.. seealso::`` whose body starts ``:mod:`scipy.stats`: Friendly ...``;
+    # put those lines back into the body instead of aborting the object.
+    body_fields = {k: v for k, v in options.items() if k not in ("class", "name")}
+    if body_fields:
+        lines = "\n".join(f":{k}: {v}" for k, v in body_fields.items())
+        content = lines + ("\n\n" + content if content else "")
     if content:
         inner = parse(content.encode(), qa="")
         if len(inner) != 1 or not isinstance(inner[0], Section):
