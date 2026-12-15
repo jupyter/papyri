@@ -93,6 +93,8 @@ ExampleError1 = [
 ]
 
 [global.directives]
+# Misspelling of code-block in scipy.signal._filter_design._bessel_poly.
+code_block = 'papyri.directives:code_handler'
 legacy   = 'papyri.directives:drop'
 currentmodule   = 'papyri.directives:drop'
 contents   = 'papyri.directives:drop'
