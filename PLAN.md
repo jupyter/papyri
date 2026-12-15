@@ -345,30 +345,13 @@ layers. Do not write CBOR into the bundle directory or JSON into the artifact.
   registered handlers merge in later. Move the module globals onto ctx:
   `_plot_counter` (non-reproducible `fig-plot-N.png` asset names across
   runs in one process) and `_MISSING_DIRECTIVES`.
-- **`ts.py` diagnostics wiring.** The unparseable interpreted-text / hyperlink
-  fallbacks in `ts.py` still `log.warning` plainly. Blocked on a design
-  wrinkle: `ts.parse()` is `@functools.lru_cache`'d, so diagnostics emitted
-  during parsing fire only on a cache *miss*, and `parse()` has no handle to the
-  Gen's `Diagnostics`. Correct fix: have the cached parse return its warnings
-  alongside the nodes so `parse()` re-emits them on every call — a real refactor
-  of the TS visitor. The 2026-07 review upgraded this from cleanup to
-  **correctness bug**: the cache returns shared *mutable* node trees with no
-  defensive copy, and `TreeReplacer.generic_visit` (`tree.py`) plus the
-  include handler (`_resolve_nested_includes`, `directives.py`) mutate
-  `children` in place — two documents with byte-identical source text share
-  one tree, and the second sees the first's visited state. Also
-  `_parse_cached` constructs `TSVisitor(text, "")`, so qa context is lost
-  even on cache *misses* and parse warnings always print `in ()`. Extended
-  fix shape: the cached function returns an immutable `(sections, warnings)`
-  payload; `parse(text, qa, warn=…)` deep-copies (or rebuilds) the tree
-  before handing it to mutating visitors and re-emits each warning with qa
-  attached, routing to Diagnostics when a warn callback is passed.
-  2026-07 audit addition (N8): `TSVisitor.visit_ERROR` returns `[]` with
-  **no signal at any log level**, silently deleting the text under any
-  tree-sitter ERROR node; the Text-preserving fallback branch its code
-  comment describes is unreachable because `getattr` dispatch finds
-  `visit_ERROR` first. Fold into this refactor: make ERROR nodes the
-  Text-preserving fallback plus a queued warning.
+- **Drop the discarded whole-docstring RST parse.** `Gen.extract_docstring`
+  runs `ts.parse` on every non-module docstring as a whole, numpydoc layout
+  and all, then `collect_api_docs` throws the result away (`arbitrary = []`).
+  Its only effect is that a parse *exception* drops the object; its warnings
+  are discarded as artefacts. Remove the parse for non-modules (modules can
+  reuse `APIObjectInfo.parsed`) — a behaviour change, since objects it
+  currently drops would be kept, so pair it with the directive-invariant work.
 - **Per-reference version pins.** `"?"` is the expected version on almost all
   refs (see the ref-classification invariant); what's missing is the opt-in
   path for a doc to *pin* a specific version when it means one, plus an
@@ -515,7 +498,7 @@ layers. Do not write CBOR into the bundle directory or JSON into the artifact.
   signature silently; `DelayedResolver.add_reference` is dead machinery
   (never called) and its module-global duplicate-target assert can turn
   into a silent page skip. Fold each into the nearest structural item
-  (DirectiveContext, ts.py wiring, diagnostics routing) as they land.
+  (DirectiveContext, diagnostics routing) as they land.
 - **Upstream the numpydoc leniencies, then delete them.** The See Also
   backtick normalization and section-heading normalization in
   `numpydoc_compat.py` are recorded-and-diagnosed rewrites
@@ -1215,7 +1198,8 @@ Findings are filed as open work above; what landed in this pass:
   `error` (`--no-error-on-warning` escape hatch). Docs: `configuration.rst`.
 - Codes: `W-unresolved-ref`, `W-unsupported-substitution`,
   `W-malformed-directive`, `W-missing-github-slug` (tree.py); `W-doctest-syntax`,
-  `W-doctest-exec`, `W-numpydoc-parse`, `W-module-docstring` (gen.py).
+  `W-doctest-exec`, `W-numpydoc-parse`, `W-module-docstring`, `W-rst-parse`
+  (gen.py).
 - `directives.py` malformed-directive wiring: `list-table`/`csv-table`/`image`/
   `figure`/`include`/`plot` route recoverable failures through a `warn`
   callback the visitor binds to `DirectiveVisiter._directive_warn`
@@ -1223,6 +1207,15 @@ Findings are filed as open work above; what landed in this pass:
 - `:ghpull:`/`:ghissue:` de-globalized: resolved in `replace_InlineRole`
   against a per-visitor `github_slug` (from `[meta].github_slug`),
   `W-missing-github-slug` when unset. `_GITHUB_SLUG`/`set_github_slug()` gone.
+- `ts.py` diagnostics wiring (2026-12): `_parse_cached` returns an immutable
+  `(sections, warnings)` template and `parse(text, qa, warn=…)` deep-copies
+  the tree per call (two documents with identical source no longer share
+  mutable nodes; `ts_markdown.parse` copies too). `TSVisitor` takes no qa and
+  never logs — it queues on `.warnings`, which `parse` re-emits on every call
+  (cache hit or miss) with the caller's qa, or routes through `warn`. Gen binds
+  `warn` to `Gen._rst_warner` → `W-rst-parse` (deduped per target+message).
+  `visit_ERROR` (audit N8) keeps the source as `Text` inline, or a
+  `Paragraph` at block level, and queues a warning instead of deleting it.
 
 ### Gen / Python
 - Bundle-edit API for script-generated pages: `papyri.bundle_edit`

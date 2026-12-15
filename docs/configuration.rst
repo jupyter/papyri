@@ -402,6 +402,12 @@ The diagnostic codes papyri currently emits:
        body, an ``image``/``include`` target that couldn't be embedded, a
        malformed option, …); gen drops or degrades the directive rather than
        aborting the object.
+   * - ``W-rst-parse``
+     - ``warning``
+     - The RST parser could not fully handle a span of a docstring or
+       narrative page (a tree-sitter ERROR node, malformed interpreted text,
+       an unsupported construct such as a line block); gen keeps the source
+       as plain text, or drops the construct, rather than aborting the object.
    * - ``W-missing-github-slug``
      - ``warning``
      - A ``:ghpull:``/``:ghissue:`` role was used but ``[meta].github_slug``

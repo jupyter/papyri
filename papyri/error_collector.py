@@ -200,6 +200,14 @@ W_MALFORMED_DIRECTIVE = _register(
     "an image/include target that could not be embedded, a malformed option, "
     "etc.); gen drops or degrades the directive rather than aborting the object.",
 )
+W_RST_PARSE = _register(
+    "W-rst-parse",
+    Severity.WARNING,
+    "The RST parser could not fully handle a span of a docstring or narrative "
+    "page (a tree-sitter ERROR node, malformed interpreted text, an "
+    "unsupported construct such as a line block); gen keeps the source as "
+    "plain text, or drops the construct, rather than aborting the object.",
+)
 W_MISSING_GITHUB_SLUG = _register(
     "W-missing-github-slug",
     Severity.WARNING,

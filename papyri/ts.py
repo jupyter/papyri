@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import copy
 import functools
 import itertools
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from textwrap import dedent, indent
 from typing import Any
 
@@ -179,6 +180,13 @@ class Whitespace(Node):
         return "whitespace"
 
 
+# Tree-sitter node types whose children are inline content. An ERROR node
+# under one of these becomes plain ``Text``; anywhere else it is block-level.
+_INLINE_PARENTS = frozenset(
+    {"paragraph", "term", "classifier", "title", "line", "attribution"}
+)
+
+
 class TSVisitor:
     """
     Tree sitter Visitor
@@ -188,11 +196,11 @@ class TSVisitor:
     """
 
     _bytes: bytes
-    _qa: str
     _section_levels: dict[str, int]
     _targets: list[str]
+    warnings: list[str]
 
-    def __init__(self, buf: bytes, qa: str, /):
+    def __init__(self, buf: bytes, /):
         """
         A tree-visitor for TreeSitter nodes to convert into Papyri nodes.
 
@@ -200,15 +208,18 @@ class TSVisitor:
         ----------
         buf: bytes
             bytes buffer of the document  parsed by tree-sitter.
-        qa: str
-            fully qualified name of the object for which we are parsing the
-            documentation. This is used only in log messages, and for debugging purpose.
+
+        The visitor never logs: it depends only on ``buf`` so its output can
+        be cached by text. Diagnostics are queued on ``warnings`` and
+        re-emitted by :func:`parse` with the caller's qa on every call.
         """
         self._bytes = buf
-        assert qa is not None
-        self._qa = qa
         self._section_levels = {}
         self._targets = []
+        self.warnings = []
+
+    def _warn(self, fmt: str, *args: Any) -> None:
+        self.warnings.append(fmt % args if args else fmt)
 
     def as_text(self, node: Node) -> str:
         """
@@ -281,15 +292,8 @@ class TSVisitor:
 
     def visit(self, node: Node) -> list[Any]:
         acc: list[Any] = []
-        # Tree-sitter produces ERROR nodes when it can't reconcile a run of
-        # tokens with any grammar rule. Dropping the whole node loses
-        # content; instead, surface the raw text as a Text node so the
-        # reader sees something. Logged at DEBUG because docstrings in the
-        # wild routinely trigger this and the warning was noise.
         if node.type == "ERROR":
-            text = self.as_text(node)
-            log.debug("ERROR node, rendering as text: %r", text)
-            return [Text(text)] if text else []
+            return self.visit_ERROR(node)
         for c in node.children:
             # c=<ts.Node directive>
             kind = c.type
@@ -367,11 +371,10 @@ class TSVisitor:
                 uri_text = self.as_text(uri).replace("\n", " ")
                 return [InlineRole(f"{uri_text} <{uri_text}>", None, None)]
             full_text = self.as_text(node)
-            log.warning(
-                "Hyperlink reference %r missing 'name' child in (%s); "
+            self._warn(
+                "Hyperlink reference %r missing 'name' child; "
                 "child types: %r; emitting Unimplemented.",
                 full_text,
-                self._qa,
                 [c.type for c in node.children],
             )
             return [Unimplemented("reference", full_text)]
@@ -386,7 +389,7 @@ class TSVisitor:
         return [InlineRole(f"{name_text} <{uri_text}>", None, None)]
 
     def _text_fallback(self, node: Node, fmt: str, *args: Any) -> list[Any]:
-        log.warning(fmt + " in (%s); rendering as plain text.", *args, self._qa)
+        self._warn(fmt + "; rendering as plain text.", *args)
         return [Text(self.as_text(node))]
 
     def visit_interpreted_text(self, node: Node) -> list[Any]:
@@ -455,10 +458,9 @@ class TSVisitor:
             else:
                 # No closing backtick found beyond the opening one — truly
                 # malformed node.  Use the content as-is rather than crashing.
-                log.warning(
-                    "interpreted_text node has no closing backtick: %r in (%s).",
+                self._warn(
+                    "interpreted_text node has no closing backtick: %r.",
                     text_value,
-                    self._qa,
                 )
                 inner_value = text_value[1:].replace("\n", " ").replace("`", "'")
                 return [
@@ -470,14 +472,13 @@ class TSVisitor:
         inner_value = text_value[1:-1].replace("\n", " ")
 
         if trailing_suffix and trailing_suffix.isalpha():
-            log.warning(
+            self._warn(
                 "Interpreted text %r has alphanumeric suffix %r immediately "
-                "after closing backtick in (%s). "
+                "after closing backtick. "
                 "RST-correct form is `%s`\\ %s. "
                 "Splitting into role+text as a best-effort fix.",
                 inner_value,
                 trailing_suffix,
-                self._qa,
                 inner_value,
                 trailing_suffix,
             )
@@ -491,12 +492,11 @@ class TSVisitor:
             # Non-alpha trailing char — fall through to existing handling below.
 
         if "`" in inner_value:
-            log.warning(
+            self._warn(
                 "Improper backtick found in interpreted text. "
                 "This is usually due to a missing/stray backtick, or "
-                "missing escape (`\\`) on trailing character : %r in (%s)",
+                "missing escape (`\\`) on trailing character : %r",
                 inner_value,
-                self._qa,
             )
             inner_value = inner_value.replace("`", "'")
 
@@ -514,10 +514,9 @@ class TSVisitor:
     def visit_text(self, node: Node) -> list[Any]:
         text = self.as_text(node)
         if text.startswith(":func:"):
-            log.warning(
-                "Text node unexpectedly starts with ':func:' in (%s); "
-                "this may indicate a parsing issue with roles.",
-                self._qa,
+            self._warn(
+                "Text node unexpectedly starts with ':func:'; "
+                "this may indicate a parsing issue with roles."
             )
         t = Text(text)
         return [t]
@@ -646,7 +645,7 @@ class TSVisitor:
     def visit_line_block(self, node: Node) -> list[Any]:
         # TODO
         # e.g: numpy/doc/source/user/c-info.how-to-extend.rst
-        log.warning("Skipping line_block node: %s", self.as_text(node))
+        self._warn("Skipping line_block node: %r", self.as_text(node))
         return []
 
     def visit_substitution_reference(self, node: Node) -> list[Any]:
@@ -724,12 +723,12 @@ class TSVisitor:
 
     def visit_attribution(self, node: Node) -> list[Any]:
         # TODO:
-        log.warning("attribution not implemented")
+        self._warn("attribution not implemented")
         return [Unimplemented("attribution", self.as_text(node))]
 
     def visit_inline_target(self, node: Node) -> list[Any]:
         # TODO:
-        log.warning("inline_target not implemented")
+        self._warn("inline_target not implemented")
         return [Unimplemented("inline_target", self.as_text(node))]
 
     def visit_directive(self, node: Node) -> list[Any]:
@@ -980,11 +979,27 @@ class TSVisitor:
 
     def visit_ERROR(self, node: Node) -> list[Any]:
         """
-        Called with parsing error nodes.
+        Tree-sitter ERROR node: a run of tokens no grammar rule accepts.
+
+        Keep the source text rather than deleting it, and queue a warning so
+        the degradation is visible. Inside inline content (a paragraph, a
+        term, ...) the text is spliced in as ``Text``; at block level it is
+        wrapped in a ``Paragraph`` so the parent still holds block content.
         """
-        # TODO
-        # raise TreeSitterParseError()
-        return []
+        text = self.as_text(node)
+        if not text.strip():
+            return []
+        leading = text[: len(text) - len(text.lstrip())]
+        line = node.start_point[0] + 1 + leading.count("\n")
+        self._warn(
+            "RST parse error at line %d, keeping source as plain text: %r",
+            line,
+            text if len(text) <= 80 else text[:77] + "...",
+        )
+        parent = node.node.parent
+        if parent is not None and parent.type in _INLINE_PARENTS:
+            return [Text(text)]
+        return [Paragraph([Text(text.strip())])]
 
     def visit_definition_list(self, node: Node) -> list[Any]:
         acc = []
@@ -1138,15 +1153,19 @@ def _auto_number_footnotes(sections: list[Section]) -> None:
 
 
 @functools.lru_cache(maxsize=512)
-def _parse_cached(text: bytes) -> list[Section]:
+def _parse_cached(text: bytes) -> tuple[tuple[Section, ...], tuple[str, ...]]:
     """
-    Cached inner function: parse RST text and return nested, auto-numbered sections.
-    Only depends on the text; qa (error context) is metadata and doesn't affect the result.
+    Cached inner function: parse RST text into nested, auto-numbered sections
+    plus the warnings the visitor queued.
+
+    Only depends on the text. The returned sections are a shared template:
+    never hand them out directly, :func:`parse` deep-copies them first.
     """
     tree = parser.parse(text)
     root = Node(tree.root_node)
+    visitor = TSVisitor(text)
     try:
-        res = TSVisitor(text, "").visit_document(root)
+        res = visitor.visit_document(root)
     except errors.SpaceAfterBlockDirectiveError:
         raise
     except Exception as e:
@@ -1159,14 +1178,34 @@ def _parse_cached(text: bytes) -> list[Section]:
         raise TreeSitterParseError(str(e), line=line) from e
     ns = nest_sections(res)
     _auto_number_footnotes(ns)
-    return ns
+    return tuple(ns), tuple(visitor.warnings)
 
 
-def parse(text: bytes, qa: str | None = None) -> list[Section]:
+def parse(
+    text: bytes,
+    qa: str | None = None,
+    *,
+    warn: Callable[[str], object] | None = None,
+) -> list[Section]:
     """
-    Parse text using Tree sitter RST, and return a list of serialised section I guess ?
+    Parse RST ``text`` into a list of nested :class:`Section` nodes.
+
+    Parsing is cached on ``text``, but every call gets its own copy of the
+    tree: downstream visitors (``TreeReplacer``, include resolution) mutate
+    nodes in place, and two documents with identical source must not see
+    each other's edits.
+
+    Warnings queued during parsing are re-emitted on every call, cache hit
+    or miss, labelled with ``qa``. Pass ``warn`` to route them (e.g. to
+    gen's ``Diagnostics``) instead of the module logger.
     """
-    return _parse_cached(text)
+    sections, warnings = _parse_cached(text)
+    for message in warnings:
+        if warn is not None:
+            warn(message)
+        else:
+            log.warning("%s in (%s)", message, qa or "<rst>")
+    return copy.deepcopy(list(sections))
 
 
 class TreeSitterParseError(Exception):

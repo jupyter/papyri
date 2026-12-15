@@ -5,6 +5,7 @@ import pytest
 
 from papyri import errors
 from papyri.nodes import (
+    BulletList,
     CitationReference,
     DefList,
     InlineCode,
@@ -57,8 +58,8 @@ def test_parse_directive_body() -> None:
     directive1 = Node(tree1.root_node).without_whitespace()
     directive2 = Node(tree2.root_node).without_whitespace()
 
-    tsv1 = TSVisitor(text1, "test_parse_directive_body")
-    tsv2 = TSVisitor(text2, "test_parse_directive_body")
+    tsv1 = TSVisitor(text1)
+    tsv2 = TSVisitor(text2)
 
     items1 = tsv1.visit(directive1)
     items2 = tsv2.visit(directive2)
@@ -100,7 +101,7 @@ def test_parse_warning_directive() -> None:
     text = data.strip("\n").encode()
     tree = parser.parse(text)
     directive = Node(tree.root_node)
-    tsv = TSVisitor(text, "test_parse_directive_body")
+    tsv = TSVisitor(text)
     new_node = directive.without_whitespace()
     items = tsv.visit(new_node)
 
@@ -985,3 +986,76 @@ def test_classifier_def_list_keeps_definition() -> None:
     [dd] = item.dd
     assert isinstance(dd, Paragraph)
     assert _flatten_text(dd) == "The definition body text."
+
+
+def test_parse_returns_independent_trees() -> None:
+    """Two parses of byte-identical text must not share mutable nodes.
+
+    ``parse`` is cached on the text; downstream visitors mutate ``children``
+    in place, so a shared tree would leak one document's edits into another.
+    """
+    src = b"Some paragraph with ``code``.\n\nAnother one.\n"
+    first = parse(src, "first")
+    first[0].children = ()
+    second = parse(src, "second")
+    assert len(second[0].children) == 2
+    assert second[0] is not first[0]
+
+
+def test_parse_warnings_reemitted_with_qa_on_cache_hit() -> None:
+    """Parse warnings fire on every call, labelled with that call's qa."""
+    src = b"Some text.\nExamples::\n    get_args(Dict[str, int]) == (str, int)\n"
+    seen: list[str] = []
+    parse(src, "a.b", warn=seen.append)
+    parse(src, "c.d", warn=seen.append)
+    assert len(seen) == 2
+    assert seen[0] == seen[1]
+    assert "parse error" in seen[0]
+
+
+def test_parse_warnings_logged_with_qa(caplog: pytest.LogCaptureFixture) -> None:
+    src = b"Some text.\nExamples::\n    get_args(Dict[str, int]) == (str, int)\n"
+    parse(src, "first.qa")
+    parse(src, "second.qa")
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("in (first.qa)" in m for m in messages)
+    assert any("in (second.qa)" in m for m in messages)
+
+
+def test_error_node_inline_keeps_text() -> None:
+    """An ERROR node inside a paragraph is kept as Text, not deleted (N8)."""
+    src = b"- ``pint`` : <https://pint.readthedocs.io/en/stable/>\n"
+    seen: list[str] = []
+    [section] = parse(src, "t", warn=seen.append)
+    [blist] = section.children
+    assert isinstance(blist, BulletList)
+    [item] = blist.children
+    [para] = item.children
+    assert isinstance(para, Paragraph)
+    assert _flatten_text(para) == "pint : <https://pint.readthedocs.io/en/stable/>"
+    assert seen
+
+
+def test_error_node_block_level_wrapped_in_paragraph() -> None:
+    """A block-level ERROR node becomes a Paragraph holding its source text."""
+    src = dedent("""\
+        For example:
+
+            class Movie(TypedDict, total=False):
+                title: Required[str]
+
+            m = Movie(
+                title='x',
+            )
+
+        Trailing text.
+        """).encode()
+    seen: list[str] = []
+    [section] = parse(src, "t", warn=seen.append)
+    paras = [c for c in section.children if isinstance(c, Paragraph)]
+    assert len(paras) == len(section.children)
+    text = " ".join(_flatten_text(c) for c in paras)
+    assert "class Movie(TypedDict, total=False):" in text
+    assert "Trailing text." in text
+    assert len(seen) == 1
+    assert "line 3" in seen[0]

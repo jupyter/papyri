@@ -72,6 +72,7 @@ from .error_collector import (
     W_DOCTEST_SYNTAX,
     W_MODULE_DOCSTRING,
     W_NUMPYDOC_PARSE,
+    W_RST_PARSE,
     W_SECTION_HEADING_NORMALIZED,
     W_SEE_ALSO_SYNTAX,
     DiagnosticConfig,
@@ -547,6 +548,10 @@ _numpydoc_sections_with_text = {
 }
 
 
+def _discard(message: str) -> None:
+    """``ts.parse`` warn callback that drops warnings (see call sites)."""
+
+
 class APIObjectInfo:
     """
     Describes the object's type and other relevant information
@@ -570,6 +575,8 @@ class APIObjectInfo:
         signature: ObjectSignature | None,
         name: str,
         qa: str,
+        *,
+        warn: Callable[[str], object] | None = None,
     ):
         assert isinstance(signature, (ObjectSignature, type(None)))
         self.kind = kind
@@ -596,7 +603,7 @@ class APIObjectInfo:
                     self.parsed.append(section)
                 elif title in _numpydoc_sections_with_text:
                     predoc = "\n".join(ndoc[title])
-                    docs = ts.parse(predoc.encode(), qa)
+                    docs = ts.parse(predoc.encode(), qa, warn=warn)
                     if len(docs) != 1:
                         # TODO
                         # potential reasons
@@ -617,7 +624,7 @@ class APIObjectInfo:
                 else:
                     raise AssertionError
         elif docstring and kind == "module":
-            self.parsed = ts.parse(docstring.encode(), qa)
+            self.parsed = ts.parse(docstring.encode(), qa, warn=warn)
         self.validate()
 
     def special(self, title: str) -> Any:
@@ -831,6 +838,7 @@ class Gen:
         # Gen-time diagnostics: coded, severity-resolved observations emitted
         # from gen/tree. Built once from the project's [global.diagnostics]
         # config and threaded into every GenVisitor.
+        self._rst_warned: set[tuple[str, str]] = set()
         self.diagnostics = Diagnostics(
             DiagnosticConfig.from_raw(self.config.diagnostics), self.log
         )
@@ -1103,7 +1111,7 @@ class Gen:
             parts = p.relative_to(path).parts
             assert parts[-1].endswith("rst")
             try:
-                data = ts.parse(p.read_bytes(), str(p))
+                data = ts.parse(p.read_bytes(), str(p), warn=self._rst_warner(str(p)))
             except ts.TreeSitterParseError as e:
                 self.log.warning("Could not parse %s:%d, skipping: %s", p, e.line, e)
                 continue
@@ -1555,7 +1563,9 @@ class Gen:
                     # is empty
                     blob.content[section] = Section([], ())
                 else:
-                    tsc = ts.parse("\n".join(data).encode(), qa)
+                    tsc = ts.parse(
+                        "\n".join(data).encode(), qa, warn=self._rst_warner(qa)
+                    )
                     assert len(tsc) in (0, 1), (tsc, data)
                     tssc = tsc[0] if tsc else Section([], ())
                     assert isinstance(tssc, Section)
@@ -1780,6 +1790,24 @@ class Gen:
                 for name, data in figs:
                     self.put_raw(name, data)
 
+    def _rst_warner(self, target: str) -> Callable[[str], object]:
+        """Route ``ts.parse`` warnings for ``target`` to ``W-rst-parse``.
+
+        The same docstring fragment is parsed more than once per object
+        (``APIObjectInfo`` and ``prepare_doc_for_one_object`` both parse the
+        numpydoc text sections), and ``ts.parse`` re-emits on every call, so
+        each (target, message) pair is reported once.
+        """
+
+        def warn(message: str) -> None:
+            key = (target, message)
+            if key in self._rst_warned:
+                return
+            self._rst_warned.add(key)
+            self.diagnostics.emit(W_RST_PARSE, target, message)
+
+        return warn
+
     def extract_docstring(
         self, *, qa: str, target_item: Any
     ) -> tuple[str | None, list[Section], APIObjectInfo]:
@@ -1814,9 +1842,10 @@ class Gen:
             clinic_sig, item_docstring = strip_clinic_signature(item_docstring)
         builtin_function_or_method = type(sum)
 
+        warn = self._rst_warner(qa)
         if isinstance(target_item, ModuleType):
             api_object = APIObjectInfo(
-                "module", item_docstring, None, target_item.__name__, qa
+                "module", item_docstring, None, target_item.__name__, qa, warn=warn
             )
         elif isinstance(
             target_item, (FunctionType, builtin_function_or_method)
@@ -1831,18 +1860,23 @@ class Gen:
                     sig = ObjectSignature.from_str(clinic_sig)
             try:
                 api_object = APIObjectInfo(
-                    "function", item_docstring, sig, target_item.__name__, qa
+                    "function",
+                    item_docstring,
+                    sig,
+                    target_item.__name__,
+                    qa,
+                    warn=warn,
                 )
             except Exception as e:
                 e.add_note(f"For object {qa!r}")
                 raise
         elif isinstance(target_item, type):
             api_object = APIObjectInfo(
-                "class", item_docstring, None, target_item.__name__, qa
+                "class", item_docstring, None, target_item.__name__, qa, warn=warn
             )
         else:
             api_object = APIObjectInfo(
-                "other", item_docstring, None, target_item.__name__, qa
+                "other", item_docstring, None, target_item.__name__, qa, warn=warn
             )
             # assert False, type(target_item)
 
@@ -1852,7 +1886,12 @@ class Gen:
             item_docstring = """This module has no documentation"""
 
         try:
-            sections = ts.parse(item_docstring.encode(), qa)
+            # Warnings are discarded here: for a module, APIObjectInfo just
+            # parsed this same text and reported them; for anything else this
+            # parses numpydoc layout as plain RST, whose result is dropped
+            # (``arbitrary = []`` in collect_api_docs), so its parse errors
+            # are artefacts, not docstring problems.
+            sections = ts.parse(item_docstring.encode(), qa, warn=_discard)
         except (AssertionError, NotImplementedError) as e:
             self.log.error("TS could not parse %s, %s", repr(qa), e)
             raise type(e)(f"from {qa}") from e

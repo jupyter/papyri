@@ -39,6 +39,7 @@ READMEs, and it is deliberate.
 
 from __future__ import annotations
 
+import copy
 import functools
 import logging
 from collections.abc import Iterator
@@ -449,4 +450,6 @@ def parse(text: bytes, qa: str | None = None) -> list[Section]:
             qa or "<markdown>",
             summary,
         )
-    return sections
+    # The cached tree is shared across calls with identical text; downstream
+    # visitors mutate nodes in place, so every caller gets its own copy.
+    return copy.deepcopy(sections)
