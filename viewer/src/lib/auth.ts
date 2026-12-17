@@ -1,9 +1,16 @@
 import type { AstroCookies, AstroGlobal } from "astro";
 import { getAuthDb, SESSION_COOKIE, type PublicUser } from "./auth-db.ts";
 import { respond } from "./api-utils.ts";
+import { currentRole } from "./role.ts";
 
-/** Resolve a session cookie to its user (validated, expiry enforced), or null. */
+/**
+ * Resolve a session cookie to its user (validated, expiry enforced), or null.
+ * Always null in the docs role: that process is anonymous by construction
+ * (its pages are cached and shared), never opens the auth DB, and serves no
+ * route that needs a user.
+ */
 async function resolveCookieUser(cookies: AstroCookies): Promise<PublicUser | null> {
+  if (currentRole() === "docs") return null;
   const token = cookies.get(SESSION_COOKIE)?.value;
   if (!token) return null;
   return (await getAuthDb()).resolveSession(token);

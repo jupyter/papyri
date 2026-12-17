@@ -2,10 +2,12 @@ import { defineMiddleware } from "astro:middleware";
 import { getAuthDb, SESSION_COOKIE } from "./lib/auth-db.ts";
 import {
   ADMIN_ONLY_PREFIXES,
+  ADMIN_ROLE_PREFIXES,
   AUTH_REQUIRED_PREFIXES,
   PUBLIC_PREFIXES,
   matchesAny,
 } from "./lib/route-access.ts";
+import { crossOriginWriteBlocked, decideRole, docsCacheControl, roleConfig } from "./lib/role.ts";
 
 // First gate for every request; route tiers live in lib/route-access.ts.
 // Admin handlers re-check with requireAdmin()/requireAdminPage() (lib/auth.ts)
@@ -13,6 +15,38 @@ import {
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
+  const cfg = roleConfig();
+  const method = context.request.method;
+
+  // Split deployment (lib/role.ts): each process serves only its own routes.
+  const decision = decideRole(cfg, context.url, method, ADMIN_ROLE_PREFIXES);
+  if (decision.kind === "redirect") return context.redirect(decision.to, 302);
+  if (decision.kind === "not-found") return new Response("Not found", { status: 404 });
+
+  if (cfg.role === "docs") {
+    // The docs role is anonymous by construction: it never resolves a session
+    // (lib/auth.ts returns no user), so its responses are the same for every
+    // visitor and a proxy may cache them.
+    const response = await next();
+    if (response.status === 200 && !response.headers.has("Cache-Control")) {
+      response.headers.set("Cache-Control", docsCacheControl());
+    }
+    return response;
+  }
+
+  if (
+    crossOriginWriteBlocked(
+      cfg,
+      method,
+      context.request.headers.get("Origin"),
+      context.cookies.has(SESSION_COOKIE)
+    )
+  ) {
+    return new Response(JSON.stringify({ error: "Cross-origin request refused" }), {
+      status: 403,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
 
   // Public routes bypass all auth checks.
   if (matchesAny(PUBLIC_PREFIXES, pathname)) {

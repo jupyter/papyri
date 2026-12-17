@@ -1,0 +1,65 @@
+# Split deployment: the same image run as two processes on two hosts
+# (see viewer/DEPLOY.md, "Split deployment").
+#
+#   docs   public, read-only rendering; safe to put behind a caching proxy.
+#   admin  login, accounts, admin panel, `PUT /api/bundle`, reingest, and the
+#          heavy whole-bundle / whole-corpus routes (text search, validate,
+#          node browsers).
+#
+# Both mount the same `papyri-data` volume. The admin process owns the graph
+# DB (creates it, applies migrations); the docs process opens it read-only
+# and waits for the admin healthcheck. Each process redirects GETs for the
+# other's routes to the other's origin, so set both origins on both.
+#
+# Required:
+#   PAPYRI_DOCS_ORIGIN   e.g. https://papyri.dev
+#   PAPYRI_ADMIN_ORIGIN  e.g. https://admin.papyri.dev
+#   PAPYRI_UPLOAD_TOKEN  global upload token (admin only)
+
+x-viewer: &viewer
+  build:
+    context: .
+    dockerfile: viewer/Dockerfile
+  volumes:
+    - papyri-data:/data
+  restart: unless-stopped
+  healthcheck:
+    test:
+      - CMD
+      - node
+      - -e
+      - "fetch('http://127.0.0.1:4321/api/health.json').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 20s
+
+services:
+  admin:
+    <<: *viewer
+    ports:
+      - "${PAPYRI_ADMIN_PORT:-4322}:4321"
+    environment:
+      - PAPYRI_ROLE=admin
+      - PAPYRI_DOCS_ORIGIN=${PAPYRI_DOCS_ORIGIN:?set PAPYRI_DOCS_ORIGIN}
+      - PAPYRI_ADMIN_ORIGIN=${PAPYRI_ADMIN_ORIGIN:?set PAPYRI_ADMIN_ORIGIN}
+      - PAPYRI_UPLOAD_TOKEN=${PAPYRI_UPLOAD_TOKEN:?set PAPYRI_UPLOAD_TOKEN}
+      - PAPYRI_OIDC_AUDIENCE=${PAPYRI_OIDC_AUDIENCE:-}
+      - PAPYRI_USERNAME=${PAPYRI_USERNAME:-}
+      - PAPYRI_PASSWORD=${PAPYRI_PASSWORD:-}
+
+  docs:
+    <<: *viewer
+    ports:
+      - "${PAPYRI_DOCS_PORT:-4321}:4321"
+    environment:
+      - PAPYRI_ROLE=docs
+      - PAPYRI_DOCS_ORIGIN=${PAPYRI_DOCS_ORIGIN:?set PAPYRI_DOCS_ORIGIN}
+      - PAPYRI_ADMIN_ORIGIN=${PAPYRI_ADMIN_ORIGIN:?set PAPYRI_ADMIN_ORIGIN}
+      - PAPYRI_DOCS_CACHE_CONTROL=${PAPYRI_DOCS_CACHE_CONTROL:-}
+    depends_on:
+      admin:
+        condition: service_healthy
+
+volumes:
+  papyri-data:

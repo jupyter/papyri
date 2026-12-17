@@ -798,12 +798,6 @@ Old raw archives in the CBOR format are re-generated, not migrated
   unconditional `server:defer` island per class member, each rebuilding
   backends and a full xref resolver — PLAN.md specifies this as an opt-in
   `?inline-members=1` toggle, default collapsed, but it ships always-on.
-- **`nav.ts`'s `_navCache` is never invalidated.** A process-lifetime `Map`
-  with no eviction and no hook from `PUT /api/bundle` or `POST
-  /api/reingest`, keyed on the URL version — so `latest` keeps serving the
-  nav of whatever version was current when the entry was created, and a
-  re-upload does not appear until the server restarts. Contradicts
-  "newly uploaded bundles appear without a rebuild".
 - **`image-index.ts` builds the asset URL by hand and gets it wrong.**
   ``/assets/${ref.module}/${ref.version}/…`` where the route is
   `/assets/project/<pkg>/<ver>/…`. The `node_index` branch always wins for
@@ -883,11 +877,21 @@ CI use the token path and pay their own compute.
   never be attacker-influenced: require `PAPYRI_SITE` whenever passkeys are
   enabled, and note in the env table that it is security-relevant, not just
   cosmetic.
-- **Separate domains/processes for upload, admin, and user surfaces.** In a
-  hosted deployment, run the upload endpoint, admin panel, and per-user
-  management UI as isolated processes on separate subdomains to limit blast
-  radius. Design URL structure and routing with this separation in mind so the
-  hosted service isn't baked into a monolith. Firm up with the hosting design.
+- **Separate domains/processes for docs and admin.** First cut landed:
+  `PAPYRI_ROLE=docs|admin` runs the same image as two processes on two
+  hosts (`viewer/src/lib/role.ts`, `docker-compose.split.yaml`,
+  `viewer/DEPLOY.md` "Split deployment"). docs is anonymous, read-only on
+  the graph DB, and cacheable; admin holds login, accounts, upload, ingest
+  and the whole-bundle / whole-corpus routes. Follow-ups:
+  - Move papyri.dev onto the split (Coolify: two services, admin
+    subdomain, CI `PAPYRI_UPLOAD_URL`).
+  - Text search is a reader feature that only lives on admin because it
+    walks the corpus per request; an index would let it move back to docs.
+  - Purge or version-key the proxy cache on ingest so docs TTLs can grow.
+  - Blob writes are not atomic (write to a temp file and rename), so docs
+    can read a half-written blob during an ingest.
+  - Upload as its own process, separate from the admin UI, if blast radius
+    calls for it.
 - **Bundle content-identity hash (excluding image bytes).** `papyri upload`
   already skips re-upload when the viewer holds the same SHA-256 over the whole
   `.papyri` artifact (`bundles.content_hash`; `--force` bypasses). That hash

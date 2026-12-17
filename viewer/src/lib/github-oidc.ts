@@ -33,6 +33,7 @@
  */
 
 import { createPublicKey, verify as cryptoVerify, constants as cryptoConstants } from "node:crypto";
+import { siteOrigin } from "./role.ts";
 
 /** The one issuer we accept tokens from. */
 export const GITHUB_OIDC_ISSUER = "https://token.actions.githubusercontent.com";
@@ -107,7 +108,8 @@ export function looksLikeJwt(value: string): boolean {
  *
  * Priority:
  *   1. `PAPYRI_OIDC_AUDIENCE` — explicit, wins everywhere.
- *   2. `PAPYRI_SITE` — the deployment's canonical external origin.
+ *   2. `siteOrigin()` — `PAPYRI_SITE`, else this process's role origin
+ *      (the admin host in a split deployment, where uploads go).
  *   3. the origin of the incoming request — local-dev fallback only.
  *
  * The fallback is deliberately last: the request origin comes from a
@@ -119,7 +121,7 @@ export function looksLikeJwt(value: string): boolean {
 export function getOidcAudience(requestUrl?: string | URL): string {
   const explicit = process.env.PAPYRI_OIDC_AUDIENCE?.trim();
   if (explicit) return explicit;
-  const site = process.env.PAPYRI_SITE?.trim();
+  const site = siteOrigin();
   if (site) {
     try {
       return new URL(site).origin;
@@ -133,7 +135,7 @@ export function getOidcAudience(requestUrl?: string | URL): string {
 
 /** True when the audience is only being inferred from the request host. */
 export function audienceIsDerived(): boolean {
-  return !process.env.PAPYRI_OIDC_AUDIENCE?.trim() && !process.env.PAPYRI_SITE?.trim();
+  return !process.env.PAPYRI_OIDC_AUDIENCE?.trim() && !siteOrigin();
 }
 
 // ---------------------------------------------------------------------------

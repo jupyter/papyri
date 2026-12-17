@@ -2,11 +2,14 @@
  * Shared helpers for the WebAuthn / passkey flows.
  *
  * The Relying Party ID (rpID) and expected origin are derived from the
- * canonical site URL (`PAPYRI_SITE` env var) when set, or from the incoming
+ * process's canonical origin (`siteOrigin()`: `PAPYRI_SITE`, else the role's
+ * origin in a split deployment) when set, or from the incoming
  * request URL in development. This matches how browsers bind passkeys:
  * a credential registered against `example.com:4321` will not authenticate
  * against `example.com`, so both sides must agree on the same rpID + origin.
  */
+
+import { siteOrigin } from "./role.ts";
 
 export interface RpConfig {
   /** Relying Party ID — the effective domain (no port). */
@@ -18,7 +21,7 @@ export interface RpConfig {
 }
 
 export function getRpConfig(request: Request): RpConfig {
-  const site = process.env.PAPYRI_SITE;
+  const site = siteOrigin();
   if (site) {
     const url = new URL(site);
     return { rpID: url.hostname, expectedOrigin: url.origin, rpName: "Papyri Viewer" };

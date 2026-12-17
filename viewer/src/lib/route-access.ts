@@ -49,11 +49,27 @@ export const ADMIN_ONLY_PREFIXES = [
 // trusted publishers; the endpoint itself enforces admin-or-member.
 export const AUTH_REQUIRED_PREFIXES = ["/settings", "/api/account", "/api/oidc"] as const;
 
-/** True when `pathname` equals `prefix`, `prefix + "/"`, or any deeper path. */
+/**
+ * True when `pathname` equals `prefix`, `prefix + "/"`, or any deeper path.
+ * A trailing slash on `prefix` is ignored, so `/api/auth/` covers
+ * `/api/auth/login`.
+ */
 export function matchesPrefix(prefix: string, pathname: string): boolean {
-  return pathname === prefix || pathname === prefix + "/" || pathname.startsWith(prefix + "/");
+  const p = prefix.endsWith("/") ? prefix.slice(0, -1) : prefix;
+  return pathname === p || pathname === p + "/" || pathname.startsWith(p + "/");
 }
 
 export function matchesAny(prefixes: readonly string[], pathname: string): boolean {
   return prefixes.some((p) => matchesPrefix(p, pathname));
 }
+
+/**
+ * Every prefix in an auth tier. In a split deployment these all belong to
+ * the admin role (`lib/role.ts`), along with the heavy public routes listed
+ * there.
+ */
+export const ADMIN_ROLE_PREFIXES: readonly string[] = [
+  ...PUBLIC_PREFIXES,
+  ...ADMIN_ONLY_PREFIXES,
+  ...AUTH_REQUIRED_PREFIXES,
+];

@@ -272,6 +272,74 @@ it for canonical URL generation. (CSRF origin checks are disabled —
 mutating endpoints carry their own bearer-token / session-cookie checks;
 see `astro.config.mjs`.)
 
+## Split deployment (docs + admin)
+
+The same image can run as two processes on two hosts, selected by
+`PAPYRI_ROLE` (logic in `src/lib/role.ts`, compose file
+`docker-compose.split.yaml`):
+
+| Role | Serves | Storage |
+|---|---|---|
+| `docs` | Bundle index, bundle/API/doc/example pages, images, assets, `search.json`, `bundles.json`, `raw.json`, diff | Graph DB opened **read-only**; never opens the auth DB |
+| `admin` | `/login`, `/settings`, `/admin/*`, every `/api/auth`, `/api/account`, `/api/oidc`, `PUT /api/bundle`, reingest/clear/delete, and the routes that walk a whole bundle or corpus per request: `/text-search`, `/api/text-search.json`, `/nodes`, `/ir-stats`, `…/<ver>/{validate,backref-validate,nodes,text-search}`, `/api/<pkg>/<ver>/{nodes,text-search}.json` | Owns both DBs: creates them, applies migrations |
+| `all` (unset) | Everything, as a single process | — |
+
+Both split roles need `PAPYRI_DOCS_ORIGIN` and `PAPYRI_ADMIN_ORIGIN`; the
+process refuses to serve if either is missing or they are equal. A GET for
+a route the other role owns is redirected (302) to the other origin, so
+relative links keep working across hosts; any other method gets 404.
+`/_astro`, `/_server-islands` and `/api/health.json` are served by both.
+
+What each role guarantees:
+
+- **docs is anonymous and cacheable.** It never reads the session cookie
+  (the header shows an "Account" link to the admin host instead of the user
+  menu), so every visitor gets the same bytes. Successful responses that set
+  no `Cache-Control` of their own get
+  `public, max-age=60, s-maxage=300, stale-while-revalidate=3600`
+  (override with `PAPYRI_DOCS_CACHE_CONTROL`). Nothing purges a proxy on
+  upload, so keep TTLs short: a re-upload of a version, or a new version
+  behind `latest`, changes a URL's content in place.
+- **admin refuses cross-origin cookie writes.** A non-GET request that
+  carries the session cookie must have `Origin` equal to
+  `PAPYRI_ADMIN_ORIGIN`, or it gets 403. On a subdomain split
+  (`admin.example.org` next to `example.org`) the two hosts are same-site,
+  so `SameSite=Strict` alone would not stop a script on a docs page from
+  POSTing to the admin API. Bearer-token uploads carry no cookie and are
+  unaffected. The cookie stays host-only (no `Domain=`), so the docs host
+  never receives it.
+- **The admin process owns the schema.** `GET /api/health.json` opens the
+  backends, so on admin it creates and migrates the graph DB, and on docs
+  it fails (503) until admin has. The compose file starts docs only once
+  admin is healthy.
+
+Both processes must share one filesystem on **one host** (a Docker volume,
+not NFS): SQLite WAL mode relies on shared memory between them. Ingest
+writes blobs in place, so a docs request racing an ingest of the same
+bundle can read a half-written blob, as in a single process.
+
+Things that change when moving an existing single-host deployment to a
+split:
+
+- `PAPYRI_SITE` is no longer needed: each process uses its own role origin
+  (`siteOrigin()`), so passkeys bind to the admin host and the OIDC
+  audience defaults to the admin origin. Passkeys registered on the old
+  single host do not work on a new admin hostname; re-register them. Set
+  `PAPYRI_OIDC_AUDIENCE` explicitly if you want the audience to stay the
+  same.
+- `papyri upload` must point at the admin host
+  (`PAPYRI_UPLOAD_URL=https://admin.example.org/api/bundle`), including the
+  `PAPYRI_UPLOAD_URL` repository variable used by CI workflows.
+
+Local two-process run against one store:
+
+```sh
+cd viewer && pnpm build
+export PAPYRI_DOCS_ORIGIN=http://localhost:4321 PAPYRI_ADMIN_ORIGIN=http://localhost:4322
+PAPYRI_ROLE=admin PORT=4322 node dist/server/entry.mjs &
+PAPYRI_ROLE=docs  PORT=4321 node dist/server/entry.mjs &
+```
+
 ## Populating content
 
 ```sh

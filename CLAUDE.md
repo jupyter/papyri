@@ -244,6 +244,7 @@ viewer/                   TypeScript Astro web renderer
       version-utils.ts    PEP 440 version comparison
       theme.ts            Theme detection
       visibility.ts       Visibility toggle state
+      role.ts             Split deployment: docs/admin process roles, route ownership
       signature.ts        Signature rendering helpers
     components/           Astro + React islands
     pages/                Routes (Astro file-based routing)
@@ -365,7 +366,10 @@ the graphstore and blob store is rebuildable via `POST /api/reingest`.
 | `PAPYRI_INGEST_DIR` | viewer | Bundle data root (default `~/.papyri/ingest`) |
 | `PAPYRI_INGEST_DB` | viewer | SQLite graph DB (default `~/.papyri/ingest/papyri.db`) |
 | `PAPYRI_AUTH_DB` | viewer | SQLite auth DB — users, sessions, roles, projects, memberships, upload tokens, OIDC trusted publishers; separate from the graph store (default `~/.papyri/auth.db`) |
-| `PAPYRI_SITE` | viewer build | Canonical external origin for canonical-URL generation behind a reverse proxy; also the fallback OIDC audience |
+| `PAPYRI_SITE` | viewer build | Canonical external origin for canonical-URL generation behind a reverse proxy; also the fallback OIDC audience. In a split deployment it defaults to the process's role origin. |
+| `PAPYRI_ROLE` | viewer | `docs` or `admin` runs one half of a split deployment (`src/lib/role.ts`, `docker-compose.split.yaml`, `viewer/DEPLOY.md`); unset or `all` serves everything from one process |
+| `PAPYRI_DOCS_ORIGIN` / `PAPYRI_ADMIN_ORIGIN` | viewer | Required with `PAPYRI_ROLE`: the docs and admin hosts' origins, used for cross-role redirects, links and the admin write Origin check |
+| `PAPYRI_DOCS_CACHE_CONTROL` | viewer | `Cache-Control` the docs role adds to successful responses that set none (default `public, max-age=60, s-maxage=300, stale-while-revalidate=3600`) |
 | `PAPYRI_OIDC_AUDIENCE` | viewer, `papyri upload` | Audience a GitHub Actions OIDC token must carry for trusted publishing. Viewer: what `PUT /api/bundle` requires and `GET /api/oidc/audience` advertises (falls back to `PAPYRI_SITE`, then the request origin with a warning). Client: skips audience discovery and mints the token for this value. |
 | `PAPYRI_STATIC` | viewer build | `1` builds a static snapshot (`pnpm build:static`) instead of the SSR server: every public page of every ingested bundle is prerendered into `dist/client/`. Dynamic islands, the diff form, the raw-IR link and all auth/admin routes are omitted. |
 | `PAPYRI_USERNAME` / `PAPYRI_PASSWORD` | viewer | Seed an initial admin user into the auth DB on first run (only when no users exist) |
