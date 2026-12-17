@@ -1,6 +1,6 @@
 import { extname } from "node:path";
 import { Decoder } from "cbor-x";
-import type { BlobStore } from "papyri-ingest";
+import type { BlobStore, GraphDb } from "papyri-ingest";
 import { listFiles, listModules, loadCbor, type TypedNode } from "./ir-reader.ts";
 import { linkForDoc, linkForExample, linkForLocalRef, linkForRef } from "./links.ts";
 
@@ -50,10 +50,27 @@ export interface BundleNav {
   docsIndexHref: string | null;
 }
 
-// Per-process memo. Keyed by `<pkg>/<ver>` — the BlobStore singleton is
-// stable per request, so caching by bundle id is correct. A fresh Node
-// process gets a clean map.
-const _navCache = new Map<string, Promise<BundleNav>>();
+// Per-process memo, keyed by `<pkg>/<ver>/<urlVer>` and tagged with the
+// bundle's ingest generation (`bundleGeneration`). A re-upload of the same
+// version, or a delete, changes the generation, so the next request rebuilds
+// — including when the ingest ran in another process (split deployment).
+const _navCache = new Map<string, { gen: string; nav: Promise<BundleNav> }>();
+
+/**
+ * Identifies one ingest of `<pkg>/<ver>`: its `bundles` row's ingest time and
+ * artifact hash, or null when the bundle is not (or no longer) ingested.
+ */
+export async function bundleGeneration(
+  graphDb: GraphDb,
+  pkg: string,
+  ver: string
+): Promise<string | null> {
+  const row = await graphDb.get<{ ingested_at: number; content_hash: string | null }>(
+    "SELECT ingested_at, content_hash FROM bundles WHERE module = ? AND version = ?",
+    [pkg, ver]
+  );
+  return row ? `${row.ingested_at}:${row.content_hash ?? ""}` : null;
+}
 
 async function readMetaCbor(blobStore: BlobStore, pkg: string, ver: string): Promise<BundleMeta> {
   try {
@@ -277,16 +294,19 @@ export function flattenToc(toc: TocItem[]): TocItem[] {
  * resolved version string.
  */
 export async function loadBundleNav(
-  blobStore: BlobStore,
+  backends: { blobStore: BlobStore; graphDb: GraphDb },
   pkg: string,
   version: string,
   urlVer?: string
 ): Promise<BundleNav> {
+  const { blobStore, graphDb } = backends;
   const uv = urlVer ?? version;
-  const id = `${pkg}/${uv}`;
-  const cached = _navCache.get(id);
-  if (cached) return cached;
-  const p = buildNav(blobStore, pkg, version, uv);
-  _navCache.set(id, p);
-  return p;
+  const gen = await bundleGeneration(graphDb, pkg, version);
+  if (gen === null) return buildNav(blobStore, pkg, version, uv);
+  const id = `${pkg}/${version}/${uv}`;
+  const hit = _navCache.get(id);
+  if (hit && hit.gen === gen) return hit.nav;
+  const nav = buildNav(blobStore, pkg, version, uv);
+  _navCache.set(id, { gen, nav });
+  return nav;
 }

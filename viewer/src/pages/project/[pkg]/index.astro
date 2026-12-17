@@ -55,7 +55,7 @@ function formatTimestamp(secs: number): string {
   return d.toISOString().replace("T", " ").slice(0, 16) + " UTC";
 }
 
-const latestNav = await loadBundleNav(blobStore, pkg, entry.latest);
+const latestNav = await loadBundleNav({ blobStore, graphDb }, pkg, entry.latest);
 const meta = latestNav.meta;
 const summary = typeof meta.summary === "string" ? meta.summary : null;
 const homepage = typeof meta.homepage === "string" ? meta.homepage : null;

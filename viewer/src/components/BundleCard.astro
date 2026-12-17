@@ -16,8 +16,8 @@ interface Props {
 
 const { pkg, latest, versionCount } = Astro.props;
 
-const { blobStore } = await getBackends();
-const nav = await loadBundleNav(blobStore, pkg, latest);
+const { blobStore, graphDb } = await getBackends();
+const nav = await loadBundleNav({ blobStore, graphDb }, pkg, latest);
 
 const docCount = nav.docs.length + nav.tutorials.length;
 const exampleCount = nav.examples.length;

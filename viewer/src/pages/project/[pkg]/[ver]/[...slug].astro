@@ -49,7 +49,7 @@ try {
 const [backrefs, resolveXref, nav] = await Promise.all([
   getBackrefs(graphDb, { pkg, ver: actualVer, kind: "module", path: qualname }),
   buildXrefResolver(graphDb, doc, pkg, actualVer),
-  loadBundleNav(blobStore, pkg, actualVer, ver),
+  loadBundleNav({ blobStore, graphDb }, pkg, actualVer, ver),
 ]);
 const view = buildQualnamePageView(doc, backrefs, pkg);
 const hasBackrefs = view.internalBackrefs.length > 0 || view.externalBackrefs.length > 0;

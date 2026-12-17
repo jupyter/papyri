@@ -2,8 +2,17 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FsBlobStore } from "papyri-ingest";
+import { FsBlobStore, type GraphDb } from "papyri-ingest";
 import { isTutorial, listDocs, listExamples, loadBundleNav } from "../src/lib/nav.ts";
+
+/** Backends whose graph DB reports `gen.value` as every bundle's ingest generation. */
+function backendsAt(dir: string, gen: { value: number | null }) {
+  const graphDb = {
+    get: async () =>
+      gen.value === null ? undefined : { ingested_at: gen.value, content_hash: "h" },
+  } as unknown as GraphDb;
+  return { blobStore: new FsBlobStore(dir), graphDb };
+}
 
 describe("nav.ts", () => {
   let dir: string;
@@ -60,8 +69,6 @@ describe("nav.ts", () => {
   });
 
   describe("loadBundleNav", () => {
-    // Use a unique pkg name per test to avoid the module-level nav cache
-    // returning a stale result from a previous test case.
 
     it("splits tutorials off from docs by filename convention", async () => {
       const pkg = "pkg-split",
@@ -72,7 +79,7 @@ describe("nav.ts", () => {
       await writeFile(join(dir, pkg, ver, "docs", "tutorials", "basics"), "x");
       await mkdir(join(dir, pkg, ver, "module"), { recursive: true });
 
-      const nav = await loadBundleNav(new FsBlobStore(dir), pkg, ver);
+      const nav = await loadBundleNav(backendsAt(dir, { value: null }), pkg, ver);
       expect(nav.docs.map((e) => e.name)).toEqual(["index"]);
       expect(nav.tutorials.map((e) => e.name).sort()).toEqual([
         "tutorial_intro",
@@ -85,7 +92,7 @@ describe("nav.ts", () => {
         ver = "1.0";
       await mkdir(join(dir, pkg, ver, "docs"), { recursive: true });
       await writeFile(join(dir, pkg, ver, "docs", "a b"), "x");
-      const nav = await loadBundleNav(new FsBlobStore(dir), pkg, ver);
+      const nav = await loadBundleNav(backendsAt(dir, { value: null }), pkg, ver);
       const entry = nav.docs.find((e) => e.name === "a b");
       expect(entry?.href).toBe(`/project/${pkg}/${ver}/docs/a%20b/`);
     });
@@ -93,13 +100,33 @@ describe("nav.ts", () => {
     it("returns an empty view-model for a bare bundle dir", async () => {
       const pkg = "pkg-empty",
         ver = "1.0";
-      const nav = await loadBundleNav(new FsBlobStore(dir), pkg, ver);
+      const nav = await loadBundleNav(backendsAt(dir, { value: null }), pkg, ver);
       expect(nav.docs).toEqual([]);
       expect(nav.tutorials).toEqual([]);
       expect(nav.examples).toEqual([]);
       expect(nav.qualnames).toEqual([]);
       expect(nav.toc).toEqual([]);
       expect(nav.logoDataUrl).toBeNull();
+    });
+
+    it("rebuilds when the bundle is re-ingested", async () => {
+      // The ingest may run in another process (split deployment), so the
+      // cache must notice a new `bundles` row rather than rely on a hook.
+      const pkg = "pkg-reingest",
+        ver = "1.0";
+      const gen = { value: 1 as number | null };
+      const backends = backendsAt(dir, gen);
+      await mkdir(join(dir, pkg, ver, "docs"), { recursive: true });
+      await writeFile(join(dir, pkg, ver, "docs", "first"), "x");
+      expect((await loadBundleNav(backends, pkg, ver)).docs.map((e) => e.name)).toEqual(["first"]);
+
+      await writeFile(join(dir, pkg, ver, "docs", "second"), "x");
+      // Same generation: served from the cache.
+      expect((await loadBundleNav(backends, pkg, ver)).docs.map((e) => e.name)).toEqual(["first"]);
+
+      gen.value = 2;
+      const names = (await loadBundleNav(backends, pkg, ver)).docs.map((e) => e.name).sort();
+      expect(names).toEqual(["first", "second"]);
     });
   });
 });

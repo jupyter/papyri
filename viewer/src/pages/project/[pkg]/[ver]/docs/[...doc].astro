@@ -46,7 +46,7 @@ const view = buildDocPageView(doc, docPath);
 // Two independent operations: run concurrently.
 const [resolveXref, nav] = await Promise.all([
   buildXrefResolver(graphDb, doc, pkg, actualVer),
-  loadBundleNav(blobStore, pkg, actualVer, ver),
+  loadBundleNav({ blobStore, graphDb }, pkg, actualVer, ver),
 ]);
 interface PageLink {
   title: string;

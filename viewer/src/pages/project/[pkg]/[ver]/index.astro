@@ -20,7 +20,7 @@ const { blobStore, graphDb } = await getBackends();
 const actualVer = await resolveVersion(graphDb, pkg, ver);
 if (!actualVer) return new Response(`Package ${pkg} not found`, { status: 404 });
 const [nav, brokenBackrefCount] = await Promise.all([
-  loadBundleNav(blobStore, pkg, actualVer, ver),
+  loadBundleNav({ blobStore, graphDb }, pkg, actualVer, ver),
   countBrokenBackrefs(graphDb, pkg, actualVer),
 ]);
 

@@ -57,7 +57,7 @@ const actualVer = propActualVer ?? (await resolveVersion(graphDb, pkg, ver)) ?? 
 // per-identifier content digests used to group identical versions.
 const digestCategory = rawKind === "module" ? "module" : rawKind === "docs" ? "docs" : null;
 const [nav, versionStatus, allPkgs, digestMap] = await Promise.all([
-  loadBundleNav(blobStore, pkg, actualVer, ver),
+  loadBundleNav({ blobStore, graphDb }, pkg, actualVer, ver),
   getVersionStatus(graphDb, pkg, actualVer),
   listIngestedPackages(graphDb),
   digestCategory && rawPath
