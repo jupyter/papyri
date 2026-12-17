@@ -6,6 +6,10 @@
 //
 // All qualnames are fetched from the SQL graph DB in a single query so the
 // handler doesn't fan out to one BlobStore list call per bundle.
+//
+// No Cache-Control here: the answer is the same for every visitor, so in a
+// split deployment the docs role's public default applies and a caching
+// proxy absorbs repeated queries.
 
 import type { APIRoute } from "astro";
 import { getBackends } from "../../lib/backends.ts";
@@ -21,7 +25,7 @@ export const GET: APIRoute = async ({ url }) => {
   const limit = Math.max(1, Math.min(500, Number(limitRaw) || 50));
 
   if (q.trim() === "") {
-    return respond({ hits: [] }, 200, { "Cache-Control": "no-store" });
+    return respond({ hits: [] });
   }
 
   const { graphDb } = await getBackends();
@@ -58,5 +62,5 @@ export const GET: APIRoute = async ({ url }) => {
     }
   }
 
-  return respond({ hits }, 200, { "Cache-Control": "no-store" });
+  return respond({ hits });
 };

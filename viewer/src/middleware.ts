@@ -28,19 +28,30 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // (lib/auth.ts returns no user), so its responses are the same for every
     // visitor and a proxy may cache them.
     const response = await next();
-    if (response.status === 200 && !response.headers.has("Cache-Control")) {
+    const cacheable =
+      (method === "GET" || method === "HEAD") &&
+      response.status === 200 &&
+      !response.headers.has("Cache-Control") &&
+      !response.headers.has("Set-Cookie");
+    if (!cacheable) return response;
+    try {
       response.headers.set("Cache-Control", docsCacheControl());
+      return response;
+    } catch {
+      // Immutable headers (e.g. a proxied fetch() response): copy them.
+      const copy = new Response(response.body, response);
+      copy.headers.set("Cache-Control", docsCacheControl());
+      return copy;
     }
-    return response;
   }
 
   if (
-    crossOriginWriteBlocked(
-      cfg,
+    crossOriginWriteBlocked(cfg, {
       method,
-      context.request.headers.get("Origin"),
-      context.cookies.has(SESSION_COOKIE)
-    )
+      origin: context.request.headers.get("Origin"),
+      hasAuthorization: context.request.headers.has("Authorization"),
+      hasSessionCookie: context.cookies.has(SESSION_COOKIE),
+    })
   ) {
     return new Response(JSON.stringify({ error: "Cross-origin request refused" }), {
       status: 403,

@@ -301,12 +301,21 @@ export async function loadBundleNav(
 ): Promise<BundleNav> {
   const { blobStore, graphDb } = backends;
   const uv = urlVer ?? version;
-  const gen = await bundleGeneration(graphDb, pkg, version);
-  if (gen === null) return buildNav(blobStore, pkg, version, uv);
   const id = `${pkg}/${version}/${uv}`;
+  const gen = await bundleGeneration(graphDb, pkg, version);
+  if (gen === null) {
+    // Not ingested (or deleted): build uncached and drop any stale entry.
+    _navCache.delete(id);
+    return buildNav(blobStore, pkg, version, uv);
+  }
   const hit = _navCache.get(id);
   if (hit && hit.gen === gen) return hit.nav;
   const nav = buildNav(blobStore, pkg, version, uv);
-  _navCache.set(id, { gen, nav });
+  const entry = { gen, nav };
+  _navCache.set(id, entry);
+  // Never keep a failure: the next request retries.
+  nav.catch(() => {
+    if (_navCache.get(id) === entry) _navCache.delete(id);
+  });
   return nav;
 }

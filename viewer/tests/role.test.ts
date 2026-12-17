@@ -25,6 +25,7 @@ describe("parseRoleConfig", () => {
   it("defaults to a single process serving everything", () => {
     expect(parseRoleConfig({})).toEqual(all);
     expect(parseRoleConfig({ PAPYRI_ROLE: "all", PAPYRI_DOCS_ORIGIN: DOCS })).toEqual(all);
+    expect(parseRoleConfig({ PAPYRI_DOCS_ORIGIN: "papyri.dev" })).toEqual(all);
   });
 
   it("normalizes origins", () => {
@@ -146,16 +147,29 @@ describe("decideRole", () => {
 });
 
 describe("crossOriginWriteBlocked", () => {
-  it("refuses cookie-authenticated writes from another origin on admin", () => {
-    expect(crossOriginWriteBlocked(admin, "POST", DOCS, true)).toBe(true);
-    expect(crossOriginWriteBlocked(admin, "DELETE", null, true)).toBe(true);
-    expect(crossOriginWriteBlocked(admin, "POST", ADMIN, true)).toBe(false);
+  const req = (
+    method: string,
+    origin: string | null,
+    hasSessionCookie: boolean,
+    hasAuthorization = false
+  ) => ({ method, origin, hasSessionCookie, hasAuthorization });
+
+  it("refuses writes from another origin on admin", () => {
+    expect(crossOriginWriteBlocked(admin, req("POST", DOCS, true))).toBe(true);
+    // Login CSRF: no cookie yet, but a docs-page script must not log the
+    // visitor into another account.
+    expect(crossOriginWriteBlocked(admin, req("POST", DOCS, false))).toBe(true);
+    expect(crossOriginWriteBlocked(admin, req("DELETE", null, true))).toBe(true);
   });
 
-  it("leaves reads, token uploads and other roles alone", () => {
-    expect(crossOriginWriteBlocked(admin, "GET", DOCS, true)).toBe(false);
-    expect(crossOriginWriteBlocked(admin, "PUT", null, false)).toBe(false);
-    expect(crossOriginWriteBlocked(all, "POST", "https://evil.example", true)).toBe(false);
+  it("allows same-origin writes, reads, bearer uploads and other roles", () => {
+    expect(crossOriginWriteBlocked(admin, req("POST", ADMIN, true))).toBe(false);
+    expect(crossOriginWriteBlocked(admin, req("GET", DOCS, true))).toBe(false);
+    expect(crossOriginWriteBlocked(admin, req("PUT", null, false))).toBe(false);
+    expect(crossOriginWriteBlocked(admin, req("PUT", "https://ci.example", false, true))).toBe(
+      false
+    );
+    expect(crossOriginWriteBlocked(all, req("POST", "https://evil.example", true))).toBe(false);
   });
 });
 
@@ -166,14 +180,20 @@ describe("siteOrigin", () => {
     resetRoleConfig();
   });
 
-  it("prefers PAPYRI_SITE, then the role's origin", () => {
+  it("uses the role's origin in a split, ignoring a baked-in PAPYRI_SITE", () => {
     process.env.PAPYRI_ROLE = "admin";
     process.env.PAPYRI_DOCS_ORIGIN = DOCS;
     process.env.PAPYRI_ADMIN_ORIGIN = ADMIN;
-    delete process.env.PAPYRI_SITE;
+    process.env.PAPYRI_SITE = DOCS;
     resetRoleConfig();
     expect(siteOrigin()).toBe(ADMIN);
+  });
+
+  it("is PAPYRI_SITE in a single process", () => {
+    delete process.env.PAPYRI_ROLE;
     process.env.PAPYRI_SITE = "https://other.example";
+    process.env.PAPYRI_DOCS_ORIGIN = "not a url";
+    resetRoleConfig();
     expect(siteOrigin()).toBe("https://other.example");
   });
 

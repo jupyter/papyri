@@ -57,9 +57,11 @@ export function parseRoleConfig(env: Record<string, string | undefined>): RoleCo
     throw new Error(`PAPYRI_ROLE must be one of ${ROLES.join(", ")}; got ${JSON.stringify(raw)}`);
   }
   const role = raw as Role;
+  // A single process ignores the origin variables entirely, so a stray or
+  // malformed one cannot take a non-split deployment down.
+  if (role === "all") return { role, docsOrigin: null, adminOrigin: null };
   const docsOrigin = parseOrigin("PAPYRI_DOCS_ORIGIN", env.PAPYRI_DOCS_ORIGIN);
   const adminOrigin = parseOrigin("PAPYRI_ADMIN_ORIGIN", env.PAPYRI_ADMIN_ORIGIN);
-  if (role === "all") return { role, docsOrigin: null, adminOrigin: null };
   if (!docsOrigin || !adminOrigin) {
     throw new Error(`PAPYRI_ROLE=${role} needs both PAPYRI_DOCS_ORIGIN and PAPYRI_ADMIN_ORIGIN`);
   }
@@ -87,18 +89,17 @@ export function currentRole(): Role {
 }
 
 /**
- * This process's own canonical external origin: `PAPYRI_SITE` when set,
- * otherwise the origin its role serves. Passkey RP binding and the OIDC
- * audience key off this, so in a split deployment they bind to the admin
- * host (where login and upload live) without extra configuration.
+ * This process's own canonical external origin. Passkey RP binding and the
+ * OIDC audience key off this. In a split deployment it is the role's origin
+ * and `PAPYRI_SITE` is ignored: the image bakes `PAPYRI_SITE` in at build
+ * time, and letting it win would bind passkeys on the admin host to the docs
+ * origin. In a single process it is `PAPYRI_SITE`, or null when unset.
  */
 export function siteOrigin(): string | null {
-  const site = process.env.PAPYRI_SITE?.trim();
-  if (site) return site;
   const { role, docsOrigin, adminOrigin } = roleConfig();
   if (role === "docs") return docsOrigin;
   if (role === "admin") return adminOrigin;
-  return null;
+  return process.env.PAPYRI_SITE?.trim() || null;
 }
 
 // ---------------------------------------------------------------------------
@@ -186,27 +187,38 @@ export function docsHref(path: string): string {
 // ---------------------------------------------------------------------------
 
 /**
- * True when a cookie-authenticated write must be refused because it did not
- * come from the admin origin.
+ * True when the admin process must refuse a write because it did not come
+ * from the admin origin.
  *
  * The session cookie is host-only and `SameSite=Strict`, but on a subdomain
  * split the docs host is *same-site* with the admin host, so SameSite does
  * not stop a script on a docs page (say, a stored XSS in a bundle) from
- * POSTing to the admin API with the admin's cookie. Astro's own origin check
- * is off (the upload endpoint authenticates by bearer token), so this is the
- * CSRF line for session-authenticated writes. Requests without a session
- * cookie (bearer-token upload, login itself) are unaffected.
+ * POSTing to the admin API with the admin's cookie, or from logging the
+ * visitor into an attacker's account via `/api/auth/login`. Astro's own
+ * origin check is off (the upload endpoint authenticates by bearer token),
+ * so this is the CSRF line:
+ *
+ * - a write whose `Origin` is present and not the admin origin is refused;
+ * - a write with no `Origin` is refused only when it carries the session
+ *   cookie (browsers always send `Origin` on writes; CLI clients may not);
+ * - a write with an `Authorization` header is exempt: a page on another
+ *   origin cannot attach one without a CORS preflight, which admin never
+ *   grants, and `papyri upload` from CI authenticates that way.
  */
 export function crossOriginWriteBlocked(
   cfg: RoleConfig,
-  method: string,
-  origin: string | null,
-  hasSessionCookie: boolean
+  req: {
+    method: string;
+    origin: string | null;
+    hasAuthorization: boolean;
+    hasSessionCookie: boolean;
+  }
 ): boolean {
   if (cfg.role !== "admin") return false;
-  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return false;
-  if (!hasSessionCookie) return false;
-  return origin !== cfg.adminOrigin;
+  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return false;
+  if (req.hasAuthorization) return false;
+  if (req.origin !== null) return req.origin !== cfg.adminOrigin;
+  return req.hasSessionCookie;
 }
 
 /**

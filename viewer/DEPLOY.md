@@ -300,30 +300,36 @@ What each role guarantees:
   (override with `PAPYRI_DOCS_CACHE_CONTROL`). Nothing purges a proxy on
   upload, so keep TTLs short: a re-upload of a version, or a new version
   behind `latest`, changes a URL's content in place.
-- **admin refuses cross-origin cookie writes.** A non-GET request that
-  carries the session cookie must have `Origin` equal to
-  `PAPYRI_ADMIN_ORIGIN`, or it gets 403. On a subdomain split
-  (`admin.example.org` next to `example.org`) the two hosts are same-site,
-  so `SameSite=Strict` alone would not stop a script on a docs page from
-  POSTing to the admin API. Bearer-token uploads carry no cookie and are
-  unaffected. The cookie stays host-only (no `Domain=`), so the docs host
-  never receives it.
+- **admin refuses cross-origin writes.** A non-GET request whose `Origin`
+  is not `PAPYRI_ADMIN_ORIGIN` gets 403, as does one with no `Origin` that
+  carries the session cookie. On a subdomain split (`admin.example.org`
+  next to `example.org`) the two hosts are same-site, so `SameSite=Strict`
+  alone would not stop a script on a docs page from POSTing to the admin
+  API, or from logging the visitor into another account. Requests with an
+  `Authorization` header (`papyri upload`) are exempt. The cookie stays
+  host-only (no `Domain=`), so the docs host never receives it. A separate
+  registrable domain for admin removes the same-site relationship
+  altogether.
 - **The admin process owns the schema.** `GET /api/health.json` opens the
   backends, so on admin it creates and migrates the graph DB, and on docs
   it fails (503) until admin has. The compose file starts docs only once
   admin is healthy.
 
 Both processes must share one filesystem on **one host** (a Docker volume,
-not NFS): SQLite WAL mode relies on shared memory between them. Ingest
-writes blobs in place, so a docs request racing an ingest of the same
-bundle can read a half-written blob, as in a single process.
+not NFS): SQLite WAL mode relies on shared memory between them. The docs
+process needs write access to the volume too (its read-only connection may
+create the `-wal` / `-shm` files), so do not mount `/data` read-only, and
+run both containers as the same user. Ingest writes blobs in place, so a
+docs request racing an ingest of the same bundle can read a half-written
+blob, as in a single process; with a proxy in front, such a page can stay
+cached for one TTL.
 
 Things that change when moving an existing single-host deployment to a
 split:
 
-- `PAPYRI_SITE` is no longer needed: each process uses its own role origin
-  (`siteOrigin()`), so passkeys bind to the admin host and the OIDC
-  audience defaults to the admin origin. Passkeys registered on the old
+- `PAPYRI_SITE` is ignored at runtime by both split roles: each process
+  uses its own role origin (`siteOrigin()`), so passkeys bind to the admin
+  host and the OIDC audience defaults to the admin origin. Passkeys registered on the old
   single host do not work on a new admin hostname; re-register them. Set
   `PAPYRI_OIDC_AUDIENCE` explicitly if you want the audience to stay the
   same.
