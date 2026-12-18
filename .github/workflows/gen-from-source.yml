@@ -9,7 +9,7 @@ name: Gen from source (one library)
 # carreau/papyri + gen-from-source.yml as a trusted publisher for each
 # project marked for upload (/settings -> Trusted publishers). The target is
 # $PAPYRI_UPLOAD_URL (repository variable; default
-# https://papyri.dev/api/bundle). Uploads run on Carreau/papyri, and on any
+# https://papyri-admin.dev/api/bundle). Uploads run on Carreau/papyri, and on any
 # other repository only when that variable is set there, so other forks just
 # produce artifacts.
 
@@ -184,5 +184,5 @@ jobs:
 
       - name: Upload bundles
         env:
-          PAPYRI_UPLOAD_URL: ${{ vars.PAPYRI_UPLOAD_URL || 'https://papyri.dev/api/bundle' }}
+          PAPYRI_UPLOAD_URL: ${{ vars.PAPYRI_UPLOAD_URL || 'https://papyri-admin.dev/api/bundle' }}
         run: papyri upload --oidc bundles/*.papyri
