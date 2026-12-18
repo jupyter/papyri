@@ -8,7 +8,7 @@ import SiteFooter from "../components/SiteFooter.astro";
 import BundleSidebar from "../components/BundleSidebar.astro";
 import VersionBanner from "../components/VersionBanner.astro";
 import { loadBundleNav } from "../lib/nav.ts";
-import { resolveVersion, listIngestedPackages } from "../lib/ir-reader.ts";
+import { compareVersionsDesc, resolveVersion, listIngestedPackages } from "../lib/ir-reader.ts";
 import { getBackends } from "../lib/backends.ts";
 import { getVersionStatus, equivalentLatestHref } from "../lib/version-utils.ts";
 import { getVersionDigests } from "../lib/graph.ts";
@@ -67,7 +67,13 @@ const [nav, versionStatus, allPkgs, digestMap] = await Promise.all([
 
 // All ingested versions for this package, sorted oldest → newest.
 // listIngestedPackages returns them latest-first, so reverse.
-const pkgVersions = [...(allPkgs.find((p) => p.pkg === pkg)?.versions ?? [actualVer])].reverse();
+// An unlisted version is not listed, so add the one being viewed back in.
+const listedVersions = allPkgs.find((p) => p.pkg === pkg)?.versions ?? [];
+const pkgVersions = (
+  listedVersions.includes(actualVer)
+    ? [...listedVersions]
+    : [...listedVersions, actualVer].sort(compareVersionsDesc)
+).reverse();
 
 // Build the switcher version list: every package version with a content
 // group key. Pages with digest data use the BLAKE2b hex as the group so

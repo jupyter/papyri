@@ -17,7 +17,9 @@ import {
 const BUNDLES_DDL =
   "CREATE TABLE bundles(module TEXT NOT NULL, version TEXT NOT NULL," +
   " bundle_size_bytes INTEGER NOT NULL, ingested_at INTEGER NOT NULL," +
-  " PRIMARY KEY(module, version))";
+  " PRIMARY KEY(module, version));" +
+  " CREATE TABLE version_settings(module TEXT NOT NULL, version TEXT NOT NULL," +
+  " visibility TEXT NOT NULL DEFAULT 'listed', PRIMARY KEY(module, version))";
 
 describe("static-paths.ts", () => {
   let dir: string;

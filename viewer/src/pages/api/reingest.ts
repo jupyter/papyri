@@ -146,7 +146,8 @@ export const POST: APIRoute = async ({ url, cookies }) => {
                 total,
               });
             },
-            await sha256Hex(compressedBytes)
+            await sha256Hex(compressedBytes),
+            (await backends.rawStore.getMeta(entry.pkg, entry.ver))?.settings
           );
           doneCount++;
           await sendWithTiming({

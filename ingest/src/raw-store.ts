@@ -13,13 +13,20 @@
  *
  *   FsRawStore — Node filesystem, files at <ingest-dir>/_raw/<pkg>/<ver>.papyri.gz
  */
-import { mkdir, writeFile, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, writeFile, readFile, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { safeJoin } from "./fs-safe.js";
+import type { VersionSettings } from "./version-settings.js";
 
 export interface RawMeta {
   /** ISO 8601 date string of when the bundle was received (server wall-clock time) */
   received_at: string;
+  /**
+   * Maintainer-controlled settings; absent means all defaults. Authoritative:
+   * the graph DB's `version_settings` mirrors them and is rebuilt from them on
+   * reingest. Kept across a re-upload of the same version.
+   */
+  settings?: VersionSettings;
 }
 
 export interface RawStore {
@@ -38,6 +45,11 @@ export interface RawStore {
   clear(): Promise<number>;
   /** Remove one archived bundle (and its metadata). Idempotent. */
   delete(pkg: string, ver: string): Promise<void>;
+  /**
+   * Set the maintainer settings of an archived bundle. Returns false (and
+   * writes nothing) when no such bundle is archived.
+   */
+  setSettings(pkg: string, ver: string, settings: VersionSettings): Promise<boolean>;
 }
 
 // ---------------------------------------------------------------------------
@@ -58,10 +70,28 @@ export class FsRawStore implements RawStore {
   async put(pkg: string, ver: string, bytes: Uint8Array): Promise<void> {
     const p = this.fullPath(pkg, ver);
     await mkdir(safeJoin(this.root, "_raw", pkg), { recursive: true });
+    // A re-upload replaces the bytes but keeps the maintainer's settings.
+    const settings = (await this.getMeta(pkg, ver))?.settings;
     await writeFile(p, bytes);
     // Write metadata sidecar with received timestamp (server wall-clock time)
     const meta: RawMeta = { received_at: new Date().toISOString() };
+    if (settings) meta.settings = settings;
     await writeFile(this.metaPath(pkg, ver), JSON.stringify(meta));
+  }
+
+  async setSettings(pkg: string, ver: string, settings: VersionSettings): Promise<boolean> {
+    try {
+      await stat(this.fullPath(pkg, ver));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw err;
+    }
+    const meta: RawMeta = (await this.getMeta(pkg, ver)) ?? {
+      received_at: new Date().toISOString(),
+    };
+    meta.settings = settings;
+    await writeFile(this.metaPath(pkg, ver), JSON.stringify(meta));
+    return true;
   }
 
   async get(pkg: string, ver: string): Promise<Uint8Array | null> {

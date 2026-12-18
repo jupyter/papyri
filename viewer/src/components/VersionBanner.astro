@@ -1,5 +1,6 @@
 ---
-// Shown when the viewer is browsing a non-latest, dev, or pre-release bundle.
+// Shown when the viewer is browsing a non-latest, dev, pre-release or unlisted
+// bundle.
 // Dismissible via a button; dismissal state lives in sessionStorage so the
 // banner reappears on the next browser session.
 import type { VersionStatus } from "../lib/version-utils.ts";
@@ -27,6 +28,9 @@ if (status.kind === "old") {
   latestVersion = status.latestVersion;
 } else if (status.kind === "dev") {
   message = `This is a development version (${ver}) and may be unstable.`;
+  latestVersion = status.latestVersion;
+} else if (status.kind === "unlisted") {
+  message = `This version (${ver}) was unlisted by the project's maintainers.`;
   latestVersion = status.latestVersion;
 } else if (status.kind === "pre") {
   message = `This is a pre-release version (${ver}).`;

@@ -1,4 +1,9 @@
-import { compareVersionsDesc, listIngestedPackages, type IngestedPackage } from "./ir-reader.ts";
+import {
+  compareVersionsDesc,
+  isVersionUnlisted,
+  listIngestedPackages,
+  type IngestedPackage,
+} from "./ir-reader.ts";
 import { linkForDoc, linkForExample, linkForQualname } from "./links.ts";
 import type { BlobStore, GraphDb } from "papyri-ingest";
 
@@ -6,7 +11,8 @@ export type VersionStatus =
   | { kind: "latest" }
   | { kind: "old"; latestVersion: string }
   | { kind: "dev"; latestVersion: string | null }
-  | { kind: "pre"; latestVersion: string | null };
+  | { kind: "pre"; latestVersion: string | null }
+  | { kind: "unlisted"; latestVersion: string | null };
 
 const DEV_RE = /\.dev\d*$/i;
 const PRE_RE = /(a|alpha|b|beta|rc)\d*$/i;
@@ -36,14 +42,19 @@ export async function getVersionStatus(
   }
 
   const info = packages.find((p) => p.pkg === pkg);
+  // Latest stable: first version that is a plain release, or fall back to the
+  // first version overall if there are no stable releases.
+  const latestStable = info
+    ? (info.versions.find((v) => classifyVersionString(v) === "release") ?? info.latest)
+    : null;
+  // An unlisted version is absent from `packages` (and may be the package's
+  // only one), so check it first.
+  if (await isVersionUnlisted(graphDb, pkg, ver)) {
+    return { kind: "unlisted", latestVersion: latestStable };
+  }
   if (!info) return { kind: "latest" };
 
   const kind = classifyVersionString(ver);
-
-  // Latest stable: first version that is a plain release, or fall back to the
-  // first version overall if there are no stable releases.
-  const latestStable =
-    info.versions.find((v) => classifyVersionString(v) === "release") ?? info.latest;
 
   if (kind === "dev") return { kind: "dev", latestVersion: latestStable ?? null };
   if (kind === "pre") return { kind: "pre", latestVersion: latestStable ?? null };

@@ -2,7 +2,8 @@
 // Maintainer overview: every project the signed-in user may publish (an
 // admin sees all projects), with the versions on the server, the members, and
 // the trusted publishers. A member may delete one of their project's versions
-// here (`POST /api/delete-bundle`, which re-checks membership).
+// here (`POST /api/delete-bundle`) or unlist it (`POST /api/bundle-visibility`);
+// both re-check membership.
 //
 // The middleware already redirects guests (route is in AUTH_REQUIRED_PREFIXES);
 // this resolves the user and fails safe if the session vanished mid-request.
@@ -39,7 +40,11 @@ const ingested = await graphDb.all<{
   version: string;
   bundle_size_bytes: number;
   ingested_at: number;
-}>("SELECT module, version, bundle_size_bytes, ingested_at FROM bundles");
+  visibility: string | null;
+}>(
+  "SELECT b.module, b.version, b.bundle_size_bytes, b.ingested_at, s.visibility FROM bundles b" +
+    " LEFT JOIN version_settings s ON s.module = b.module AND s.version = b.version"
+);
 const archived = await rawStore.list();
 
 const names = new Set(projects.map((p) => p.name));
@@ -49,6 +54,7 @@ interface Version {
   archived: boolean;
   sizeBytes: number | null;
   ingestedAt: number | null;
+  unlisted: boolean;
   latest: boolean;
   href: string;
 }
@@ -64,6 +70,7 @@ function slot(pkg: string, ver: string): Version {
       archived: false,
       sizeBytes: null,
       ingestedAt: null,
+      unlisted: false,
       latest: false,
       href: docsHref(linkForBundle(pkg, ver)),
     };
@@ -77,6 +84,7 @@ for (const r of ingested) {
   v.ingested = true;
   v.sizeBytes = r.bundle_size_bytes;
   v.ingestedAt = r.ingested_at;
+  v.unlisted = r.visibility === "unlisted";
 }
 for (const r of archived) {
   if (names.has(r.pkg)) slot(r.pkg, r.ver).archived = true;
@@ -87,8 +95,8 @@ const rows = projects.map((p) => {
     compareVersionsDesc(a.ver, b.ver)
   );
   // Same rule as the docs' version banner: the newest plain release among
-  // the ingested versions, else the newest ingested version.
-  const live = versions.filter((v) => v.ingested);
+  // the listed (ingested, not unlisted) versions, else the newest listed one.
+  const live = versions.filter((v) => v.ingested && !v.unlisted);
   const latest = live.find((v) => classifyVersionString(v.ver) === "release") ?? live[0];
   if (latest) latest.latest = true;
   return {

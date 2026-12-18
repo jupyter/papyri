@@ -32,6 +32,11 @@ import { keyStr, type Key } from "./keys.js";
 import { collectForwardRefs, collectForwardRefsFromSection } from "./visitor.js";
 import { FsBlobStore, type BlobStore } from "./blob-store.js";
 import { SqliteGraphDb, type GraphDb, type BatchStmt, type NodeIndexRow } from "./graph-db.js";
+import {
+  DEFAULT_VERSION_SETTINGS,
+  writeVersionSettingsRow,
+  type VersionSettings,
+} from "./version-settings.js";
 
 const DIGEST_SIZE = 16;
 
@@ -229,6 +234,7 @@ export class Ingester {
     bundleSizeBytes?: number,
     onProgress?: ProgressCallback,
     contentHash?: string,
+    settings: VersionSettings = DEFAULT_VERSION_SETTINGS,
   ): Promise<{ pkg: string; version: string }> {
     assertBundle(node);
     assertSafeUrls(node);
@@ -435,6 +441,7 @@ export class Ingester {
         [root, version, bundleSizeBytes, now, contentHash ?? null],
       );
     }
+    await writeVersionSettingsRow(this.graphDb, root, version, settings);
 
     const tNodeIndex = Date.now();
     await this._populateNodeIndex(root, version, bundle);

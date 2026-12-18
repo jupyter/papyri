@@ -87,6 +87,7 @@ export class SqliteGraphDb implements GraphDb {
       { sql: "DELETE FROM links" },
       { sql: "DELETE FROM nodes" },
       { sql: "DELETE FROM bundles" },
+      { sql: "DELETE FROM version_settings" },
       { sql: "DELETE FROM node_index" },
     ]);
   }

@@ -47,14 +47,16 @@ export const ADMIN_ONLY_PREFIXES = [
 // `/api/oidc` (bar the public audience route above) manages a project's
 // trusted publishers; the endpoint itself enforces admin-or-member.
 // `/my-projects` lists the caller's projects and their bundles, and
-// `/api/delete-bundle` lets a project member (or an admin) delete one version;
-// the endpoint enforces admin-or-member via requireProjectAccess (lib/auth.ts).
+// `/api/delete-bundle` and `/api/bundle-visibility` let a project member (or
+// an admin) delete or hide one version; the endpoints enforce admin-or-member
+// via requireProjectAccess (lib/auth.ts).
 export const AUTH_REQUIRED_PREFIXES = [
   "/settings",
   "/my-projects",
   "/api/account",
   "/api/oidc",
   "/api/delete-bundle",
+  "/api/bundle-visibility",
 ] as const;
 
 /**

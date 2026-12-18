@@ -22,6 +22,8 @@ export { qualnameToSlug, slugToQualname };
 export interface IngestedBundle {
   pkg: string;
   version: string;
+  /** Unlisted by a maintainer: still renders by direct URL, but is not listed. */
+  unlisted: boolean;
 }
 
 /**
@@ -55,9 +57,14 @@ export interface IngestedPackage {
   latest: string;
 }
 
-/** Distinct packages with their versions, latest first. */
+/**
+ * Distinct packages with their listed versions, latest first. Unlisted
+ * versions are left out, so they never show in the bundle list or the version
+ * picker and never resolve as "latest"; a package whose versions are all
+ * unlisted is left out entirely.
+ */
 export async function listIngestedPackages(graphDb: GraphDb): Promise<IngestedPackage[]> {
-  const bundles = await listBundlesFromDb(graphDb);
+  const bundles = (await listBundlesFromDb(graphDb)).filter((b) => !b.unlisted);
   const byPkg = new Map<string, string[]>();
   for (const b of bundles) {
     const arr = byPkg.get(b.pkg) ?? [];
@@ -88,12 +95,31 @@ export async function resolveVersion(
   return packages.find((p) => p.pkg === pkg)?.latest ?? null;
 }
 
-/** Distinct (pkg, version) pairs from the bundles table. */
+/** Every (pkg, version) in the bundles table, unlisted ones included. */
 export async function listBundlesFromDb(graphDb: GraphDb): Promise<IngestedBundle[]> {
-  const rows = await graphDb.all<{ module: string; version: string }>(
-    "SELECT module, version FROM bundles ORDER BY module, version"
+  const rows = await graphDb.all<{ module: string; version: string; visibility: string | null }>(
+    "SELECT b.module, b.version, s.visibility FROM bundles b" +
+      " LEFT JOIN version_settings s ON s.module = b.module AND s.version = b.version" +
+      " ORDER BY b.module, b.version"
   );
-  return rows.map((r) => ({ pkg: r.module, version: r.version }));
+  return rows.map((r) => ({
+    pkg: r.module,
+    version: r.version,
+    unlisted: r.visibility === "unlisted",
+  }));
+}
+
+/** Whether a maintainer unlisted `<pkg>/<ver>` (see `version_settings`). */
+export async function isVersionUnlisted(
+  graphDb: GraphDb,
+  pkg: string,
+  ver: string
+): Promise<boolean> {
+  const row = await graphDb.get<{ visibility: string }>(
+    "SELECT visibility FROM version_settings WHERE module = ? AND version = ?",
+    [pkg, ver]
+  );
+  return row?.visibility === "unlisted";
 }
 
 /** Qualnames under `<pkg>/<ver>/module/`. Sorted. */

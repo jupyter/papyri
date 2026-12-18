@@ -10,6 +10,8 @@ export interface ProjectVersion {
   sizeBytes: number | null;
   /** Unix epoch seconds. */
   ingestedAt: number | null;
+  /** Unlisted by a maintainer: renders by direct URL, never listed or "latest". */
+  unlisted: boolean;
   latest: boolean;
   /** Bundle landing page on the docs host. */
   href: string;
@@ -35,6 +37,40 @@ export default function ProjectVersionsPanel({ project, initial }: Props) {
   const [rows, setRows] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+
+  const onToggleListed = async (v: ProjectVersion) => {
+    const unlist = !v.unlisted;
+    if (
+      unlist &&
+      !window.confirm(
+        `Unlist ${project} ${v.ver}? It disappears from listings and is never "latest"; ` +
+          "its pages stay reachable by direct URL, with a banner. You can list it again later."
+      )
+    )
+      return;
+    setBusy(v.ver);
+    setResult(null);
+    try {
+      const params = new URLSearchParams({
+        pkg: project,
+        ver: v.ver,
+        visibility: unlist ? "unlisted" : "listed",
+      });
+      const resp = await fetch(`/api/bundle-visibility?${params}`, { method: "POST" });
+      const body = (await resp.json()) as { ok: boolean; error?: string };
+      if (!resp.ok || !body.ok) {
+        setResult(`Error: ${body.error ?? `HTTP ${resp.status}`}`);
+      } else {
+        setResult(
+          `${unlist ? "Unlisted" : "Listed"} ${project} ${v.ver}. Reload to update "latest".`
+        );
+        setRows((rs) => rs.map((r) => (r.ver === v.ver ? { ...r, unlisted: unlist } : r)));
+      }
+    } catch (err) {
+      setResult(`Network error: ${err}`);
+    }
+    setBusy(null);
+  };
 
   const onDelete = async (v: ProjectVersion) => {
     if (
@@ -93,8 +129,13 @@ export default function ProjectVersionsPanel({ project, initial }: Props) {
               </td>
               <td>{formatSize(v.sizeBytes)}</td>
               <td>{formatDate(v.ingestedAt)}</td>
-              <td>{v.ingested ? "live" : "archived, not ingested"}</td>
+              <td>{!v.ingested ? "archived, not ingested" : v.unlisted ? "unlisted" : "live"}</td>
               <td>
+                {v.archived && (
+                  <button type="button" disabled={busy !== null} onClick={() => onToggleListed(v)}>
+                    {v.unlisted ? "List" : "Unlist"}
+                  </button>
+                )}{" "}
                 <button
                   className="clear-graphstore-btn"
                   type="button"

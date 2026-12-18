@@ -65,6 +65,7 @@ describe("routeOwner", () => {
     "/api/oidc/publishers",
     "/api/reingest",
     "/api/delete-bundle",
+    "/api/bundle-visibility",
     "/api/account/tokens",
     "/nodes/",
     "/ir-stats/",

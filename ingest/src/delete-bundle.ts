@@ -34,6 +34,7 @@ export async function deleteBundle(
     { sql: `DELETE FROM links WHERE dest IN ${inBundle}`, params: [pkg, ver] },
     { sql: "DELETE FROM nodes WHERE package = ? AND version = ?", params: [pkg, ver] },
     { sql: "DELETE FROM bundles WHERE module = ? AND version = ?", params: [pkg, ver] },
+    { sql: "DELETE FROM version_settings WHERE module = ? AND version = ?", params: [pkg, ver] },
     { sql: "DELETE FROM node_index WHERE pkg = ? AND ver = ?", params: [pkg, ver] },
   ]);
   const deletedBlobs = await blobStore.deleteBundle(pkg, ver);

@@ -921,9 +921,6 @@ CI use the token path and pay their own compute.
   `backref-validate`, `nodes`, `text-search`, `/nodes`, `/ir-stats`): move
   them to docs (needs precomputed indexes) or strip them to metadata.
 - **Maintainer pages, next steps** (after `/my-projects`, see done log):
-  - Hide/yank a version, PyPI style: out of the home list, version picker
-    and "latest", URL still works with a banner. The flag must survive
-    reingest, so it cannot live in the graph DB; the docs role must read it.
   - Upload history: record who uploaded each version and how (token id,
     OIDC publisher, global token) at ingest, and show it per version.
   - Project owners who can add/remove members without an admin.
@@ -1351,6 +1348,17 @@ Findings are filed as open work above; what landed in this pass:
   admin-or-member (`requireProjectAccess`, same check as upload rights); a
   maintainer's delete also drops the raw archive. Metadata only: versions
   link to the docs host.
+- Per-version maintainer settings, first field `visibility`: a member can
+  unlist a version from `/my-projects` (`POST /api/bundle-visibility`,
+  admin-or-member). Unlisted = left out of the bundle list, version picker,
+  `/api/bundles.json` and "latest", but its pages still render by direct URL
+  with a banner. Authoritative copy in the raw archive's `meta.json` sidecar
+  (`RawMeta.settings`, kept across a re-upload), mirrored into the graph
+  table `version_settings` (migration 0008, one row per non-default version)
+  on ingest/reingest, so the docs role reads it without the auth DB. Later
+  maintainer settings (a notice on old versions, more visibility levels) are
+  new fields of the same record; project-wide defaults would be a sibling
+  per-project record. Unlisted versions still contribute backrefs.
 - Trusted publishing from GitHub Actions (OIDC): `github-oidc.ts` verifies
   GitHub's RS256 ID token (pinned issuer + alg, JWKS via OIDC discovery pinned
   to the issuer origin and cached, audience from

@@ -399,7 +399,9 @@ export const PUT: APIRoute = async ({ request }) => {
         async (phase, done, total) => {
           await sendWithTiming({ event: "progress", phase, done, total });
         },
-        contentHash
+        contentHash,
+        // A re-upload keeps the version's settings (RawStore.put preserves them).
+        (await backends.rawStore.getMeta(rawPkg, rawVer))?.settings
       );
       await sendWithTiming({ event: "done", pkg: result.pkg, version: result.version });
     } catch (err) {
