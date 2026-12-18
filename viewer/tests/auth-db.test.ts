@@ -738,3 +738,59 @@ describe("trusted publishers (GitHub Actions OIDC)", () => {
     expect(auth.listOidcPublishers()).toHaveLength(0);
   });
 });
+
+describe("AuthDb upload events", () => {
+  it("records and lists a project's uploads newest first, per actor kind", () => {
+    const auth = makeAuth();
+    auth.recordUploadEvent({
+      project: "numpy",
+      version: "2.0.0",
+      ok: true,
+      error: null,
+      sizeBytes: 10,
+      actor: { kind: "user", username: "alice", tokenName: "laptop" },
+    });
+    auth.recordUploadEvent({
+      project: "numpy",
+      version: "2.1.0",
+      ok: false,
+      error: "ingest failed: boom",
+      sizeBytes: 20,
+      actor: {
+        kind: "oidc",
+        repository: "numpy/numpy",
+        workflowRef: ".github/workflows/docs.yml",
+        gitRef: "refs/tags/v2.1.0",
+        sha: "abc123",
+        runId: "42",
+      },
+    });
+    auth.recordUploadEvent({
+      project: "scipy",
+      version: "1.0",
+      ok: true,
+      error: null,
+      sizeBytes: 5,
+      actor: { kind: "global" },
+    });
+
+    const events = auth.listUploadEvents("numpy");
+    expect(events.map((e) => e.version)).toEqual(["2.1.0", "2.0.0"]);
+    expect(events[0]).toMatchObject({
+      ok: false,
+      error: "ingest failed: boom",
+      sizeBytes: 20,
+      actor: { kind: "oidc", repository: "numpy/numpy", runId: "42" },
+    });
+    expect(events[1]?.actor).toEqual({ kind: "user", username: "alice", tokenName: "laptop" });
+    expect(auth.listUploadEvents("scipy")[0]?.actor).toEqual({ kind: "global" });
+    expect(auth.listUploadEvents("numpy", 1)).toHaveLength(1);
+  });
+
+  it("resolves an upload token's name for the history", async () => {
+    const auth = makeAuth();
+    const user = await auth.createUser("bob", "bob-password-123", false);
+    const { secret } = auth.createUploadToken(user.id, "ci");
+    expect(auth.resolveUploadToken(secret)?.tokenName).toBe("ci");
+  });
+});

@@ -40,7 +40,7 @@ import { Ingester, decode, type TypedNode } from "papyri-ingest";
 import { isSafeSegment } from "../../lib/paths.ts";
 import { getBackends, getUploadToken } from "../../lib/backends.ts";
 import { respond, sha256Hex } from "../../lib/api-utils.ts";
-import { getAuthDb, type PublicOidcPublisher } from "../../lib/auth-db.ts";
+import { getAuthDb, type PublicOidcPublisher, type UploadActor } from "../../lib/auth-db.ts";
 import {
   audienceIsDerived,
   getOidcAudience,
@@ -66,14 +66,51 @@ export const prerender = false;
 type UploadPrincipal =
   | { kind: "global" }
   | { kind: "open" }
-  | { kind: "user"; userId: number; isAdmin: boolean; scopedProject: string | null }
+  | {
+      kind: "user";
+      userId: number;
+      username: string;
+      tokenName: string | null;
+      isAdmin: boolean;
+      scopedProject: string | null;
+    }
   | {
       kind: "oidc";
       repository: string;
       repositoryOwnerId: string;
       workflowRef: string;
       publishers: PublicOidcPublisher[];
+      /** Run details from the token, recorded in the upload history. */
+      gitRef: string | null;
+      sha: string | null;
+      runId: string | null;
     };
+
+/** The upload-history snapshot of `principal` (see `upload_events`). */
+function uploadActor(principal: UploadPrincipal): UploadActor {
+  switch (principal.kind) {
+    case "global":
+    case "open":
+      return { kind: principal.kind };
+    case "user":
+      return { kind: "user", username: principal.username, tokenName: principal.tokenName };
+    case "oidc":
+      return {
+        kind: "oidc",
+        repository: principal.repository,
+        workflowRef: principal.workflowRef,
+        gitRef: principal.gitRef,
+        sha: principal.sha,
+        runId: principal.runId,
+      };
+  }
+}
+
+/** A string claim from the raw OIDC payload, or null. */
+function stringClaim(raw: Record<string, unknown>, name: string): string | null {
+  const v = raw[name];
+  return typeof v === "string" && v ? v : null;
+}
 
 /** Constant-time string compare that tolerates length differences. */
 function timingSafeEqualStr(a: string, b: string): boolean {
@@ -119,6 +156,8 @@ async function authenticateUpload(request: Request): Promise<UploadPrincipal | R
       return {
         kind: "user",
         userId: resolved.user.id,
+        username: resolved.user.username,
+        tokenName: resolved.tokenName,
         isAdmin: resolved.user.is_admin,
         scopedProject: resolved.projectName,
       };
@@ -189,6 +228,9 @@ async function authenticateOidc(
     repositoryOwnerId: claims.repository_owner_id,
     workflowRef: match.publishers[0].workflow_ref,
     publishers: match.publishers,
+    gitRef: claims.ref ?? null,
+    sha: stringClaim(claims.raw, "sha"),
+    runId: stringClaim(claims.raw, "run_id"),
   };
 }
 
@@ -341,6 +383,12 @@ export const PUT: APIRoute = async ({ request }) => {
   // (bundle.module), confirm the authenticated principal may upload it.
   const authzFail = await authorizeUploadProject(principal, rawPkg);
   if (authzFail) return authzFail;
+  const uploadEvent = {
+    project: rawPkg,
+    version: rawVer,
+    sizeBytes: compressedBytes.byteLength,
+    actor: uploadActor(principal),
+  };
 
   // Streaming response: ingest is potentially long-running. Open an NDJSON
   // stream now and emit progress events as the ingest walks the bundle; the
@@ -403,8 +451,22 @@ export const PUT: APIRoute = async ({ request }) => {
         // A re-upload keeps the version's settings (RawStore.put preserves them).
         (await backends.rawStore.getMeta(rawPkg, rawVer))?.settings
       );
+      (await getAuthDb()).recordUploadEvent({
+        ...uploadEvent,
+        ok: true,
+        error: null,
+      });
       await sendWithTiming({ event: "done", pkg: result.pkg, version: result.version });
     } catch (err) {
+      try {
+        (await getAuthDb()).recordUploadEvent({
+          ...uploadEvent,
+          ok: false,
+          error: String(err).slice(0, 500),
+        });
+      } catch (recordErr) {
+        console.error(`[upload] could not record upload event: ${recordErr}`);
+      }
       await sendWithTiming({ event: "error", error: `ingest failed: ${err}` });
     } finally {
       try {

@@ -921,8 +921,6 @@ CI use the token path and pay their own compute.
   `backref-validate`, `nodes`, `text-search`, `/nodes`, `/ir-stats`): move
   them to docs (needs precomputed indexes) or strip them to metadata.
 - **Maintainer pages, next steps** (after `/my-projects`, see done log):
-  - Upload history: record who uploaded each version and how (token id,
-    OIDC publisher, global token) at ingest, and show it per version.
   - Project owners who can add/remove members without an admin.
   - Per-version ingest report, metadata only (counts, broken refs, warnings).
 
@@ -1359,6 +1357,13 @@ Findings are filed as open work above; what landed in this pass:
   maintainer settings (a notice on old versions, more visibility levels) are
   new fields of the same record; project-wide defaults would be a sibling
   per-project record. Unlisted versions still contribute backrefs.
+- Upload history: every authorized `PUT /api/bundle` records an
+  `upload_events` row in the auth DB (project, version, outcome, size, and
+  who: username + token name, GitHub repository/ref/sha/run id, or the
+  global token), shown under "Recent uploads" on `/my-projects` with a link
+  to the Actions run. Snapshots rather than foreign keys, so the history
+  outlives deleted users and tokens; reingest is not an upload and records
+  nothing.
 - Trusted publishing from GitHub Actions (OIDC): `github-oidc.ts` verifies
   GitHub's RS256 ID token (pinned issuer + alg, JWKS via OIDC discovery pinned
   to the issuer origin and cached, audience from

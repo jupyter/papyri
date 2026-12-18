@@ -10,7 +10,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import ProjectVersionsPanel from "../components/ProjectVersionsPanel.tsx";
 import { getSessionUser } from "../lib/auth.ts";
-import { getAuthDb } from "../lib/auth-db.ts";
+import { getAuthDb, type UploadActor } from "../lib/auth-db.ts";
 import { getBackends } from "../lib/backends.ts";
 import { compareVersionsDesc } from "../lib/ir-reader.ts";
 import { classifyVersionString } from "../lib/version-utils.ts";
@@ -33,6 +33,39 @@ const projects = user.is_admin
       .map((name) => auth.getProjectByName(name))
       .filter((p) => p !== null);
 const publishers = auth.listOidcPublishers();
+
+/** Short text for who uploaded, plus a link to the GitHub run when known. */
+function describeActor(a: UploadActor): { text: string; href: string | null } {
+  switch (a.kind) {
+    case "global":
+      return { text: "deployment upload token", href: null };
+    case "open":
+      return { text: "open local upload", href: null };
+    case "user":
+      return {
+        text: a.tokenName ? `${a.username} (token "${a.tokenName}")` : a.username,
+        href: null,
+      };
+    case "oidc": {
+      const ref = a.gitRef?.replace(/^refs\/(heads|tags)\//, "") ?? null;
+      const sha = a.sha ? a.sha.slice(0, 7) : null;
+      const where = [ref, sha].filter(Boolean).join(" @ ");
+      return {
+        text: `GitHub Actions ${a.repository}${where ? ` (${where})` : ""}`,
+        // The repository was validated when the publisher was registered and
+        // matched the verified token; the run id must be numeric to link.
+        href:
+          a.runId && /^\d+$/.test(a.runId)
+            ? `https://github.com/${a.repository}/actions/runs/${a.runId}`
+            : null,
+      };
+    }
+  }
+}
+
+function formatTime(epoch: number): string {
+  return new Date(epoch * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+}
 
 const { rawStore, graphDb } = await getBackends();
 const ingested = await graphDb.all<{
@@ -99,9 +132,18 @@ const rows = projects.map((p) => {
   const live = versions.filter((v) => v.ingested && !v.unlisted);
   const latest = live.find((v) => classifyVersionString(v.ver) === "release") ?? live[0];
   if (latest) latest.latest = true;
+  const uploads = auth.listUploadEvents(p.name, 20).map((e) => ({
+    id: e.id,
+    version: e.version,
+    at: formatTime(e.at),
+    ok: e.ok,
+    error: e.error,
+    ...describeActor(e.actor),
+  }));
   return {
     name: p.name,
     versions,
+    uploads,
     members: auth.listMembers(p.id).map((m) => m.username),
     publishers: publishers
       .filter((pub) => pub.project_id === p.id)
@@ -152,6 +194,43 @@ const rows = projects.map((p) => {
             )}
           </p>
           <ProjectVersionsPanel client:load project={p.name} initial={p.versions} />
+          <details>
+            <summary>Recent uploads ({p.uploads.length})</summary>
+            {p.uploads.length === 0 ? (
+              <p class="admin-empty">No uploads recorded yet.</p>
+            ) : (
+              <table class="admin-stats-table">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>Version</th>
+                    <th>By</th>
+                    <th>Result</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {p.uploads.map((u) => (
+                    <tr>
+                      <td>{u.at}</td>
+                      <td>
+                        <code>{u.version}</code>
+                      </td>
+                      <td>
+                        {u.href ? (
+                          <a href={u.href} rel="noopener noreferrer">
+                            {u.text}
+                          </a>
+                        ) : (
+                          u.text
+                        )}
+                      </td>
+                      <td title={u.error ?? undefined}>{u.ok ? "ok" : "failed"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </details>
         </section>
       ))
     }

@@ -23,6 +23,11 @@
  *                     repository_owner_id, created_at/by, last_used_at — the
  *                     GitHub Actions workflows trusted to upload a project
  *                     without a secret (see `github-oidc.ts`)
+ *   upload_events   — one row per accepted `PUT /api/bundle`: project, version,
+ *                     outcome, and who uploaded it (principal kind plus a
+ *                     snapshot of username / token name / GitHub run), shown
+ *                     to maintainers on /my-projects. Snapshots, not foreign
+ *                     keys, so history outlives deleted users and tokens.
  *
  * Authorization model: a `project` is a package/module name. An admin
  * (`users.is_admin`) creates projects and assigns users to them. A user mints
@@ -199,6 +204,34 @@ export interface PublicUploadToken {
 export interface ResolvedUploadToken {
   user: PublicUser;
   projectName: string | null;
+  tokenName: string | null;
+}
+
+/** Who performed an upload, as recorded in `upload_events`. */
+export type UploadActor =
+  | { kind: "global" }
+  | { kind: "open" }
+  | { kind: "user"; username: string; tokenName: string | null }
+  | {
+      kind: "oidc";
+      repository: string;
+      workflowRef: string;
+      gitRef: string | null;
+      sha: string | null;
+      runId: string | null;
+    };
+
+export interface UploadEvent {
+  id: number;
+  project: string;
+  version: string;
+  /** Unix epoch seconds. */
+  at: number;
+  ok: boolean;
+  /** Ingest error, when `ok` is false. */
+  error: string | null;
+  sizeBytes: number;
+  actor: UploadActor;
 }
 
 /**
@@ -428,6 +461,24 @@ export class AuthDb {
         user_id    INTEGER,
         expires_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS upload_events (
+        id           INTEGER PRIMARY KEY,
+        project      TEXT    NOT NULL,
+        version      TEXT    NOT NULL,
+        at           INTEGER NOT NULL,
+        ok           INTEGER NOT NULL,
+        error        TEXT,
+        size_bytes   INTEGER NOT NULL,
+        actor_kind   TEXT    NOT NULL,
+        username     TEXT,
+        token_name   TEXT,
+        repository   TEXT,
+        workflow_ref TEXT,
+        git_ref      TEXT,
+        sha          TEXT,
+        run_id       TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_upload_events_project ON upload_events (project, at);
       CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
       CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions (expires_at);
       CREATE INDEX IF NOT EXISTS idx_members_user ON project_members (user_id);
@@ -911,11 +962,17 @@ export class AuthDb {
     const tokenHash = hashUploadToken(secret);
     const row = this.db
       .prepare(
-        "SELECT t.id, t.user_id, t.expires_at, p.name AS project_name FROM upload_tokens t " +
-          "LEFT JOIN projects p ON p.id = t.project_id WHERE t.token_hash = ?"
+        "SELECT t.id, t.user_id, t.name, t.expires_at, p.name AS project_name " +
+          "FROM upload_tokens t LEFT JOIN projects p ON p.id = t.project_id WHERE t.token_hash = ?"
       )
       .get(tokenHash) as
-      | { id: number; user_id: number; expires_at: number | null; project_name: string | null }
+      | {
+          id: number;
+          user_id: number;
+          name: string | null;
+          expires_at: number | null;
+          project_name: string | null;
+        }
       | undefined;
     if (!row) return null;
     if (row.expires_at != null && row.expires_at <= nowSeconds()) {
@@ -927,7 +984,91 @@ export class AuthDb {
       .run(nowSeconds(), row.id);
     const user = this.getUser(row.user_id);
     if (!user) return null;
-    return { user, projectName: row.project_name };
+    return { user, projectName: row.project_name, tokenName: row.name };
+  }
+
+  // -------------------------------------------------------------------------
+  // Upload history
+  // -------------------------------------------------------------------------
+
+  /** Record one upload attempt that passed authorization. */
+  recordUploadEvent(e: Omit<UploadEvent, "id" | "at">): void {
+    const a = e.actor;
+    this.db
+      .prepare(
+        "INSERT INTO upload_events (project, version, at, ok, error, size_bytes, actor_kind, " +
+          "username, token_name, repository, workflow_ref, git_ref, sha, run_id) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      )
+      .run(
+        e.project,
+        e.version,
+        nowSeconds(),
+        e.ok ? 1 : 0,
+        e.error,
+        e.sizeBytes,
+        a.kind,
+        a.kind === "user" ? a.username : null,
+        a.kind === "user" ? a.tokenName : null,
+        a.kind === "oidc" ? a.repository : null,
+        a.kind === "oidc" ? a.workflowRef : null,
+        a.kind === "oidc" ? a.gitRef : null,
+        a.kind === "oidc" ? a.sha : null,
+        a.kind === "oidc" ? a.runId : null
+      );
+  }
+
+  /** Most recent upload events of `project`, newest first. */
+  listUploadEvents(project: string, limit = 50): UploadEvent[] {
+    const rows = this.db
+      .prepare("SELECT * FROM upload_events WHERE project = ? ORDER BY at DESC, id DESC LIMIT ?")
+      .all(project, limit) as Array<{
+      id: number;
+      project: string;
+      version: string;
+      at: number;
+      ok: number;
+      error: string | null;
+      size_bytes: number;
+      actor_kind: string;
+      username: string | null;
+      token_name: string | null;
+      repository: string | null;
+      workflow_ref: string | null;
+      git_ref: string | null;
+      sha: string | null;
+      run_id: string | null;
+    }>;
+    return rows.map((r) => {
+      let actor: UploadActor;
+      if (r.actor_kind === "user") {
+        assert(r.username !== null);
+        actor = { kind: "user", username: r.username, tokenName: r.token_name };
+      } else if (r.actor_kind === "oidc") {
+        assert(r.repository !== null && r.workflow_ref !== null);
+        actor = {
+          kind: "oidc",
+          repository: r.repository,
+          workflowRef: r.workflow_ref,
+          gitRef: r.git_ref,
+          sha: r.sha,
+          runId: r.run_id,
+        };
+      } else {
+        assert(r.actor_kind === "global" || r.actor_kind === "open");
+        actor = { kind: r.actor_kind };
+      }
+      return {
+        id: r.id,
+        project: r.project,
+        version: r.version,
+        at: r.at,
+        ok: r.ok === 1,
+        error: r.error,
+        sizeBytes: r.size_bytes,
+        actor,
+      };
+    });
   }
 
   // -------------------------------------------------------------------------
