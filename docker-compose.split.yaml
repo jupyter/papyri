@@ -1,7 +1,10 @@
 # Split deployment: the same image run as two processes on two hosts
 # (see viewer/DEPLOY.md, "Split deployment").
 #
-#   docs   public, read-only rendering; safe to put behind a caching proxy.
+#   viewer public, read-only docs rendering (PAPYRI_ROLE=docs); safe to put
+#          behind a caching proxy. Named like the single-process service in
+#          docker-compose.yaml so a host that already routes a domain to
+#          `viewer` (e.g. Coolify) keeps it when switching compose files.
 #   admin  login, accounts, admin panel, `PUT /api/bundle`, reingest, and the
 #          heavy whole-bundle / whole-corpus routes (text search, validate,
 #          node browsers).
@@ -48,7 +51,7 @@ services:
       - PAPYRI_USERNAME=${PAPYRI_USERNAME:-}
       - PAPYRI_PASSWORD=${PAPYRI_PASSWORD:-}
 
-  docs:
+  viewer:
     <<: *viewer
     ports:
       - "${PAPYRI_DOCS_PORT:-4321}:4321"

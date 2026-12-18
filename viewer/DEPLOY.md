@@ -312,7 +312,7 @@ What each role guarantees:
   altogether.
 - **The admin process owns the schema.** `GET /api/health.json` opens the
   backends, so on admin it creates and migrates the graph DB, and on docs
-  it fails (503) until admin has. The compose file starts docs only once
+  it fails (503) until admin has. The compose file starts docs (service `viewer`) only once
   admin is healthy.
 
 Both processes must share one filesystem on **one host** (a Docker volume,
