@@ -126,6 +126,16 @@ export default function ProjectVersionsPanel({ project, initial }: Props) {
                   <code>{v.ver}</code>
                 )}
                 {v.latest && " (latest)"}
+                {v.ingested && (
+                  <>
+                    {" "}
+                    <a
+                      href={`/my-projects/${encodeURIComponent(project)}/${encodeURIComponent(v.ver)}`}
+                    >
+                      report
+                    </a>
+                  </>
+                )}
               </td>
               <td>{formatSize(v.sizeBytes)}</td>
               <td>{formatDate(v.ingestedAt)}</td>

@@ -923,8 +923,9 @@ CI use the token path and pay their own compute.
   `…/<ver>/validate` and `backref-validate` stay admin-owned until the
   per-version ingest report replaces them.
 - **Maintainer pages, next steps** (after `/my-projects`, see done log):
-  - Project owners who can add/remove members without an admin.
-  - Per-version ingest report, metadata only (counts, broken refs, warnings).
+  - Project owners who can add/remove members without an admin: not for
+    now (Em, 2026-12-18); admins assign maintainers by hand.
+  - Gen-time warnings in the ingest report: the bundle carries none today.
 
 ## Open work — CLI uniformisation (2026-09 review)
 
@@ -1366,6 +1367,11 @@ Findings are filed as open work above; what landed in this pass:
   to the Actions run. Snapshots rather than foreign keys, so the history
   outlives deleted users and tokens; reingest is not an upload and records
   nothing.
+- Per-version ingest report `/my-projects/<pkg>/<ver>` (admin-or-member):
+  size, ingest time, visibility, content hash, pages per kind, outgoing
+  links per target package (resolved vs not), broken incoming links, and IR
+  node-type counts. Counts and package names only, read from the graph DB;
+  no bundle text or identifiers are shown on the admin host.
 - Trusted publishing from GitHub Actions (OIDC): `github-oidc.ts` verifies
   GitHub's RS256 ID token (pinned issuer + alg, JWKS via OIDC discovery pinned
   to the issuer origin and cached, audience from
