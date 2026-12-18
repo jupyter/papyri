@@ -62,3 +62,23 @@ export async function requireAdminPage(astro: AstroGlobal): Promise<Response | n
   if (!user.is_admin) return astro.redirect("/");
   return null;
 }
+
+/**
+ * In-handler authorization for routes that act on one project's bundles.
+ * Returns null when the session belongs to an admin or to a member of
+ * `project`, otherwise the 403 JSON response to send. Membership is the same
+ * check as upload rights (`canUserUploadProject`): whoever may publish a
+ * version may also remove it. `project` is compared byte-for-byte with the
+ * bundle's module name, as uploads are.
+ */
+export async function requireProjectAccess(
+  cookies: AstroCookies,
+  project: string
+): Promise<Response | null> {
+  const user = await resolveCookieUser(cookies);
+  if (!user) return respond({ ok: false, error: "Authentication required" }, 403);
+  if (!(await getAuthDb()).canUserUploadProject(user.id, project)) {
+    return respond({ ok: false, error: `Not a member of project ${project}` }, 403);
+  }
+  return null;
+}

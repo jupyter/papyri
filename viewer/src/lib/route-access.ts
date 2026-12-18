@@ -34,7 +34,6 @@ export const ADMIN_ONLY_PREFIXES = [
   "/api/ir-stats.json",
   "/api/clear",
   "/api/clear-raw",
-  "/api/delete-bundle",
   "/api/reingest",
   "/api/inventory",
   "/api/stats",
@@ -47,7 +46,16 @@ export const ADMIN_ONLY_PREFIXES = [
 // These require a session but NOT admin.
 // `/api/oidc` (bar the public audience route above) manages a project's
 // trusted publishers; the endpoint itself enforces admin-or-member.
-export const AUTH_REQUIRED_PREFIXES = ["/settings", "/api/account", "/api/oidc"] as const;
+// `/my-projects` lists the caller's projects and their bundles, and
+// `/api/delete-bundle` lets a project member (or an admin) delete one version;
+// the endpoint enforces admin-or-member via requireProjectAccess (lib/auth.ts).
+export const AUTH_REQUIRED_PREFIXES = [
+  "/settings",
+  "/my-projects",
+  "/api/account",
+  "/api/oidc",
+  "/api/delete-bundle",
+] as const;
 
 /**
  * True when `pathname` equals `prefix`, `prefix + "/"`, or any deeper path.

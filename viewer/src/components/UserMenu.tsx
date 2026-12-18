@@ -108,6 +108,9 @@ export default function UserMenu({
           <a href="/settings" className="user-menu-item" role="menuitem">
             Settings
           </a>
+          <a href="/my-projects" className="user-menu-item" role="menuitem">
+            My projects
+          </a>
           {isAdmin && (
             <a href="/admin" className="user-menu-item" role="menuitem">
               Admin

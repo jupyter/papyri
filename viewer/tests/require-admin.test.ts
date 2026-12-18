@@ -13,7 +13,7 @@ delete process.env.PAPYRI_USERNAME;
 delete process.env.PAPYRI_PASSWORD;
 
 const { getAuthDb, SESSION_COOKIE } = await import("../src/lib/auth-db.ts");
-const { requireAdmin, requireAdminPage } = await import("../src/lib/auth.ts");
+const { requireAdmin, requireAdminPage, requireProjectAccess } = await import("../src/lib/auth.ts");
 
 function cookies(token?: string): AstroCookies {
   return {
@@ -38,6 +38,9 @@ beforeAll(async () => {
   const user = await auth.createUser("alice", "user-password", false);
   adminToken = auth.createSession(admin.id).token;
   userToken = auth.createSession(user.id).token;
+  // alice maintains numpy, not scipy.
+  auth.addMember(auth.createProject("numpy").id, user.id);
+  auth.createProject("scipy");
   expiredToken = auth.createSession(admin.id, -1).token;
 });
 
@@ -84,5 +87,29 @@ describe("requireAdminPage (admin pages)", () => {
 
   it("lets an admin through", async () => {
     expect(await requireAdminPage(astro(adminToken))).toBeNull();
+  });
+});
+
+describe("requireProjectAccess (per-project bundle actions)", () => {
+  it("rejects a request without a session cookie", async () => {
+    expect((await requireProjectAccess(cookies(), "numpy"))?.status).toBe(403);
+  });
+
+  it("lets a member act on their project", async () => {
+    expect(await requireProjectAccess(cookies(userToken), "numpy")).toBeNull();
+  });
+
+  it("rejects a member acting on another project", async () => {
+    const res = await requireProjectAccess(cookies(userToken), "scipy");
+    expect(res?.status).toBe(403);
+    expect(await res?.json()).toMatchObject({ error: "Not a member of project scipy" });
+  });
+
+  it("matches the project name case-sensitively, like uploads", async () => {
+    expect((await requireProjectAccess(cookies(userToken), "NumPy"))?.status).toBe(403);
+  });
+
+  it("lets an admin act on any project", async () => {
+    expect(await requireProjectAccess(cookies(adminToken), "scipy")).toBeNull();
   });
 });

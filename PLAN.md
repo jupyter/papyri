@@ -914,6 +914,21 @@ CI use the token path and pay their own compute.
 
 ---
 
+- **Admin host must not render bundle content.** Em (2026-12-18): bundle
+  content is user-uploaded, so rendering it next to the session cookie is an
+  XSS risk; admin pages show metadata only and doc views stay on the docs
+  host. Still violated by the admin-owned heavy routes (`…/<ver>/validate`,
+  `backref-validate`, `nodes`, `text-search`, `/nodes`, `/ir-stats`): move
+  them to docs (needs precomputed indexes) or strip them to metadata.
+- **Maintainer pages, next steps** (after `/my-projects`, see done log):
+  - Hide/yank a version, PyPI style: out of the home list, version picker
+    and "latest", URL still works with a banner. The flag must survive
+    reingest, so it cannot live in the graph DB; the docs role must read it.
+  - Upload history: record who uploaded each version and how (token id,
+    OIDC publisher, global token) at ingest, and show it per version.
+  - Project owners who can add/remove members without an admin.
+  - Per-version ingest report, metadata only (counts, broken refs, warnings).
+
 ## Open work — CLI uniformisation (2026-09 review)
 
 `pack`/`unpack`/`upload`/`lint` share a modern shape (`Annotated`
@@ -1329,6 +1344,13 @@ Findings are filed as open work above; what landed in this pass:
   personal `upload_tokens` (SHA-256 stored) minted at `/settings`; `PUT
   /api/bundle` authenticates bearer → principal, authorizes per `module`
   (global `PAPYRI_UPLOAD_TOKEN` = escape hatch).
+- Maintainer overview `/my-projects` (admin host, any signed-in user): each
+  project the user is a member of (admins: all), its versions (live /
+  archived, size, upload date, latest), members and trusted publishers, and a
+  per-version delete. `POST /api/delete-bundle` moved from admin-only to
+  admin-or-member (`requireProjectAccess`, same check as upload rights); a
+  maintainer's delete also drops the raw archive. Metadata only: versions
+  link to the docs host.
 - Trusted publishing from GitHub Actions (OIDC): `github-oidc.ts` verifies
   GitHub's RS256 ID token (pinned issuer + alg, JWKS via OIDC discovery pinned
   to the issuer origin and cached, audience from

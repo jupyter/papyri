@@ -281,7 +281,7 @@ The same image can run as two processes on two hosts, selected by
 | Role | Serves | Storage |
 |---|---|---|
 | `docs` | Bundle index, bundle/API/doc/example pages, images, assets, `search.json`, `bundles.json`, `raw.json`, diff | Graph DB opened **read-only**; never opens the auth DB |
-| `admin` | `/login`, `/settings`, `/admin/*`, every `/api/auth`, `/api/account`, `/api/oidc`, `PUT /api/bundle`, reingest/clear/delete, and the routes that walk a whole bundle or corpus per request: `/text-search`, `/api/text-search.json`, `/nodes`, `/ir-stats`, `…/<ver>/{validate,backref-validate,nodes,text-search}`, `/api/<pkg>/<ver>/{nodes,text-search}.json` | Owns both DBs: creates them, applies migrations |
+| `admin` | `/login`, `/settings`, `/my-projects`, `/admin/*`, every `/api/auth`, `/api/account`, `/api/oidc`, `PUT /api/bundle`, reingest/clear/delete, and the routes that walk a whole bundle or corpus per request: `/text-search`, `/api/text-search.json`, `/nodes`, `/ir-stats`, `…/<ver>/{validate,backref-validate,nodes,text-search}`, `/api/<pkg>/<ver>/{nodes,text-search}.json` | Owns both DBs: creates them, applies migrations |
 | `all` (unset) | Everything, as a single process | — |
 
 Both split roles need `PAPYRI_DOCS_ORIGIN` and `PAPYRI_ADMIN_ORIGIN`; the

@@ -55,6 +55,7 @@ describe("routeOwner", () => {
   it.each([
     "/login",
     "/settings",
+    "/my-projects",
     "/admin",
     "/admin/users",
     "/api/auth/login",
