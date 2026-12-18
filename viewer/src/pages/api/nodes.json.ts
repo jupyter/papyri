@@ -3,6 +3,10 @@
 // Same shape as /api/[pkg]/[ver]/nodes.json, but walks all bundles rather
 // than one. Stops as soon as `limit` unique node values are collected.
 //
+// Unlike the per-bundle endpoint it returns no rendered `html`: it is served
+// by the admin host, which must never render bundle content (user-uploaded
+// HTML next to the session cookie). The panel shows the escaped raw value.
+//
 // Query params:
 //   nodetype  — optional lowercase slug of an IR type name (e.g. "paragraph").
 //               Omit to collect all known node types.
@@ -12,7 +16,6 @@ import type { APIRoute } from "astro";
 import { collectNodes, ALL_NODE_TYPES, type IRNode, type TypedNode } from "../../lib/ir-reader.ts";
 import { getBackends } from "../../lib/backends.ts";
 import { typeFromSlug } from "../../lib/ir-types.ts";
-import { renderNode } from "../../lib/render-node.ts";
 import { walkAllBundles, type PageRef } from "../../lib/bundle-walk.ts";
 import { respond } from "../../lib/api-utils.ts";
 import { requireAdmin } from "../../lib/auth.ts";
@@ -53,7 +56,6 @@ export const GET: APIRoute = async ({ url, cookies }) => {
 
   const { blobStore, graphDb } = await getBackends();
   const valueMap = new Map<string, NodeEntry>();
-  const nodeMap = new Map<string, IRNode>();
 
   const typesLabel = types === ALL_NODE_TYPES ? "<all>" : [...types].join(",");
   const overallStart = performance.now();
@@ -71,7 +73,6 @@ export const GET: APIRoute = async ({ url, cookies }) => {
         }
       } else {
         valueMap.set(k, { type, value: displayValueFor(n), pages: [page] });
-        nodeMap.set(k, n);
       }
     }
   }
@@ -89,15 +90,6 @@ export const GET: APIRoute = async ({ url, cookies }) => {
     return ea.value.length - eb.value.length || ea.value.localeCompare(eb.value);
   });
   const entries = sortedKeys.map((k) => valueMap.get(k)!);
-
-  await Promise.all(
-    sortedKeys.map(async (k, i) => {
-      const originalNode = nodeMap.get(k);
-      if (originalNode) {
-        entries[i].html = await renderNode(originalNode);
-      }
-    })
-  );
 
   console.log(
     `[nodes] scan-all done total=${valueMap.size} ` +

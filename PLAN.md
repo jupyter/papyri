@@ -917,9 +917,11 @@ CI use the token path and pay their own compute.
 - **Admin host must not render bundle content.** Em (2026-12-18): bundle
   content is user-uploaded, so rendering it next to the session cookie is an
   XSS risk; admin pages show metadata only and doc views stay on the docs
-  host. Still violated by the admin-owned heavy routes (`…/<ver>/validate`,
-  `backref-validate`, `nodes`, `text-search`, `/nodes`, `/ir-stats`): move
-  them to docs (needs precomputed indexes) or strip them to metadata.
+  host. The admin host may *read* IR (statistics) but never renders it.
+  Text search and the per-bundle node browser now belong to docs; the global
+  `/nodes` returns escaped values only; `/ir-stats` is counts. Remaining:
+  `…/<ver>/validate` and `backref-validate` stay admin-owned until the
+  per-version ingest report replaces them.
 - **Maintainer pages, next steps** (after `/my-projects`, see done log):
   - Project owners who can add/remove members without an admin.
   - Per-version ingest report, metadata only (counts, broken refs, warnings).

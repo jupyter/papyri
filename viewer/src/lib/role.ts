@@ -4,10 +4,13 @@
 //                      cookie, opens the graph DB read-only, runs no
 //                      migrations, and marks responses cacheable so a caching
 //                      reverse proxy can sit in front of it.
-//   PAPYRI_ROLE=admin  everything that writes or burns CPU: login, accounts,
-//                      the admin panel, `PUT /api/bundle`, reingest, and the
-//                      routes that walk a whole bundle or the whole corpus
-//                      per request (text search, validate, node browsers).
+//   PAPYRI_ROLE=admin  everything that writes or needs a session: login,
+//                      accounts, the admin panel, `PUT /api/bundle`,
+//                      reingest, and the per-bundle validate reports. It
+//                      never renders bundle content (user-uploaded HTML next
+//                      to the session cookie is an XSS risk): pages that
+//                      show rendered IR, such as the per-bundle node browser
+//                      and text search, belong to docs.
 //   unset / "all"      one process serving everything (local dev, static
 //                      builds, single-container deployments).
 //
@@ -106,20 +109,10 @@ export function siteOrigin(): string | null {
 // Route ownership
 // ---------------------------------------------------------------------------
 
-/**
- * Path prefixes owned by the admin role, beyond the auth tiers of
- * `route-access.ts` (which are admin-owned in full). These are public pages
- * and endpoints that walk a whole bundle or the whole corpus per request.
- */
-export const ADMIN_HEAVY_PREFIXES = ["/text-search", "/api/text-search.json"] as const;
-
-// Per-bundle routes that walk the whole bundle on every request:
-//   /project/<pkg>/<ver>/{validate,backref-validate,nodes,text-search}
-//   /api/<pkg>/<ver>/{text-search,nodes}.json
-const ADMIN_HEAVY_PATTERNS: readonly RegExp[] = [
-  /^\/project\/[^/]+\/[^/]+\/(validate|backref-validate|nodes|text-search)(\/|$)/,
-  /^\/api\/[^/]+\/[^/]+\/(text-search|nodes)\.json$/,
-];
+// Per-bundle validate reports, which walk the whole bundle on every request
+// and show only labels and links, never rendered IR:
+//   /project/<pkg>/<ver>/{validate,backref-validate}
+const ADMIN_VALIDATE_PATTERN = /^\/project\/[^/]+\/[^/]+\/(validate|backref-validate)(\/|$)/;
 
 /** Routes both roles serve: build output and Astro internals. */
 const SHARED_PREFIXES = ["/_astro", "/_server-islands", "/api/health.json"] as const;
@@ -130,8 +123,7 @@ export type Owner = "docs" | "admin" | "shared";
 export function routeOwner(pathname: string, adminPrefixes: readonly string[]): Owner {
   if (matchesAny(SHARED_PREFIXES, pathname)) return "shared";
   if (matchesAny(adminPrefixes, pathname)) return "admin";
-  if (matchesAny(ADMIN_HEAVY_PREFIXES, pathname)) return "admin";
-  if (ADMIN_HEAVY_PATTERNS.some((re) => re.test(pathname))) return "admin";
+  if (ADMIN_VALIDATE_PATTERN.test(pathname)) return "admin";
   return "docs";
 }
 

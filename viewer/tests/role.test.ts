@@ -70,15 +70,8 @@ describe("routeOwner", () => {
     "/nodes/",
     "/ir-stats/",
     "/api/ir-stats.json",
-    "/text-search/",
-    "/api/text-search.json",
     "/project/numpy/2.0/validate",
     "/project/numpy/latest/backref-validate",
-    "/project/numpy/2.0/nodes/",
-    "/project/numpy/2.0/nodes/Math/",
-    "/project/numpy/2.0/text-search/",
-    "/api/numpy/2.0/text-search.json",
-    "/api/numpy/2.0/nodes.json",
   ])("%s belongs to admin", (p) => {
     expect(owner(p)).toBe("admin");
   });
@@ -100,6 +93,14 @@ describe("routeOwner", () => {
     "/api/search.json",
     "/api/numpy/2.0/raw.json",
     "/api/bundlesxyz",
+    // Pages that render bundle content never live on the admin host.
+    "/text-search/",
+    "/api/text-search.json",
+    "/project/numpy/2.0/nodes/",
+    "/project/numpy/2.0/nodes/Math/",
+    "/project/numpy/2.0/text-search/",
+    "/api/numpy/2.0/text-search.json",
+    "/api/numpy/2.0/nodes.json",
   ])("%s belongs to docs", (p) => {
     expect(owner(p)).toBe("docs");
   });
@@ -127,9 +128,9 @@ describe("decideRole", () => {
 
   it("redirects GETs to the other role's origin, keeping the query", () => {
     expect(decide(docs, "/login")).toEqual({ kind: "redirect", to: `${ADMIN}/login` });
-    expect(decide(docs, "/text-search/?q=norm")).toEqual({
+    expect(decide(docs, "/admin/users?page=2")).toEqual({
       kind: "redirect",
-      to: `${ADMIN}/text-search/?q=norm`,
+      to: `${ADMIN}/admin/users?page=2`,
     });
     expect(decide(admin, "/project/numpy/2.0/", "HEAD")).toEqual({
       kind: "redirect",
