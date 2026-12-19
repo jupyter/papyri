@@ -44,7 +44,7 @@ _REGISTERED = (papyri.nodes, papyri.ingested_doc, papyri.doc, papyri.bundle)
 
 ROOT = Path(__file__).resolve().parent.parent
 ENCODER_TS = ROOT / "ingest" / "src" / "encoder.ts"
-IR_TYPES_TS = ROOT / "viewer" / "src" / "lib" / "ir-types.ts"
+IR_TYPES_TS = ROOT / "viewer" / "src" / "shared" / "lib" / "ir-types.ts"
 
 # ir-types.ts deliberately lists only browseable IR node types; the Bundle
 # artifact wrapper (tag 4070) is the container, not a content node, so it is
