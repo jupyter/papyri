@@ -100,9 +100,9 @@ def _select_bundle_object(bundle: Bundle, object_path: str) -> Node:
         # Not a known kind prefix — the colon belongs to the qualname itself.
 
     for field in ("api", "narrative", "examples"):
-        collection = getattr(bundle, field)
-        if object_path in collection:
-            return collection[object_path]
+        candidates: dict[str, Node] = getattr(bundle, field)
+        if object_path in candidates:
+            return candidates[object_path]
 
     if object_path in bundle.assets:
         raise KeyError(
