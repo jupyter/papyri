@@ -395,11 +395,22 @@ html[data-theme="dark"] a.console-btn--primary:visited {
   font-size: 0.8rem;
 }
 
-.console-row-actions {
+/* One table column per row action, so each action lines up across rows and
+   a column's buttons (e.g. List / Unlist) share one width. */
+.console-table td.console-action-cell {
+  width: 1%;
+  white-space: nowrap;
+  padding-left: 0.2rem;
+  padding-right: 0.2rem;
+}
+.console-table td.console-action-cell:last-child {
+  padding-right: 1rem;
+}
+.console-action-cell .console-btn {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.35rem;
+  justify-content: center;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 /* ---- Tables ---- */

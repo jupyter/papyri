@@ -121,7 +121,7 @@ export default function ProjectVersionsPanel({ project, initial }: Props) {
                 <th scope="col" className="console-num">
                   Size
                 </th>
-                <th scope="col">
+                <th scope="col" colSpan={4}>
                   <span className="console-sr-only">Actions</span>
                 </th>
               </tr>
@@ -156,47 +156,51 @@ export default function ProjectVersionsPanel({ project, initial }: Props) {
                   </td>
                   <td className="console-nowrap">{formatDate(v.ingestedAt)}</td>
                   <td className="console-num console-nowrap">{formatSize(v.sizeBytes)}</td>
-                  <td>
-                    <span className="console-row-actions">
-                      {v.ingested && (
-                        <>
-                          <a
-                            className="console-btn console-btn--small"
-                            href={v.href}
-                            aria-label={`View ${project} ${v.ver} docs on the docs site`}
-                          >
-                            Docs&nbsp;↗
-                          </a>
-                          <a
-                            className="console-btn console-btn--small"
-                            href={v.reportHref}
-                            aria-label={`Ingest report for ${project} ${v.ver}`}
-                          >
-                            Report
-                          </a>
-                        </>
-                      )}
-                      {v.archived && (
-                        <button
-                          type="button"
-                          className="console-btn console-btn--small"
-                          disabled={busy !== null}
-                          onClick={() => onToggleListed(v)}
-                          aria-label={`${v.unlisted ? "List" : "Unlist"} ${project} ${v.ver}`}
-                        >
-                          {v.unlisted ? "List" : "Unlist"}
-                        </button>
-                      )}
+                  <td className="console-action-cell">
+                    {v.ingested && (
+                      <a
+                        className="console-btn console-btn--small"
+                        href={v.href}
+                        aria-label={`View ${project} ${v.ver} docs on the docs site`}
+                      >
+                        Docs&nbsp;↗
+                      </a>
+                    )}
+                  </td>
+                  <td className="console-action-cell">
+                    {v.ingested && (
+                      <a
+                        className="console-btn console-btn--small"
+                        href={v.reportHref}
+                        aria-label={`Ingest report for ${project} ${v.ver}`}
+                      >
+                        Report
+                      </a>
+                    )}
+                  </td>
+                  <td className="console-action-cell">
+                    {v.archived && (
                       <button
                         type="button"
-                        className="console-btn console-btn--small console-btn--danger"
+                        className="console-btn console-btn--small"
                         disabled={busy !== null}
-                        onClick={() => onDelete(v)}
-                        aria-label={`Delete ${project} ${v.ver}`}
+                        onClick={() => onToggleListed(v)}
+                        aria-label={`${v.unlisted ? "List" : "Unlist"} ${project} ${v.ver}`}
                       >
-                        {busy === v.ver ? "Working…" : "Delete"}
+                        {v.unlisted ? "List" : "Unlist"}
                       </button>
-                    </span>
+                    )}
+                  </td>
+                  <td className="console-action-cell">
+                    <button
+                      type="button"
+                      className="console-btn console-btn--small console-btn--danger"
+                      disabled={busy !== null}
+                      onClick={() => onDelete(v)}
+                      aria-label={`Delete ${project} ${v.ver}`}
+                    >
+                      {busy === v.ver ? "Working…" : "Delete"}
+                    </button>
                   </td>
                 </tr>
               ))}
