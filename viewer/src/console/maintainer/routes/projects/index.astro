@@ -1,0 +1,190 @@
+---
+// Every project the signed-in user may publish (an admin sees all of them),
+// one card each: the latest listed version, unlisted count, last upload and
+// trusted publishers, plus the most recent versions. Per-version actions
+// (list/unlist, delete) live on the project page, /projects/<pkg>.
+//
+// The middleware already redirects guests (signed-in tier); this resolves
+// the user and fails safe if the session vanished mid-request.
+import ConsoleLayout from "../../../layouts/ConsoleLayout.astro";
+import { getSessionUser } from "../../../lib/auth.ts";
+import { getAuthDb } from "../../../lib/auth-db.ts";
+import {
+  describeActor,
+  formatAgo,
+  formatUtc,
+  loadProjectSummaries,
+  projectHref,
+  projectsFor,
+} from "../../../lib/projects.ts";
+
+export const prerender = false;
+
+const user = await getSessionUser(Astro);
+if (!user) return Astro.redirect("/login");
+
+const auth = await getAuthDb();
+const summaries = (await loadProjectSummaries(auth, projectsFor(auth, user))).sort((a, b) =>
+  a.name.localeCompare(b.name)
+);
+const RECENT = 4;
+---
+
+<ConsoleLayout title="Projects — Papyri console" active="projects" isAdmin={user.is_admin}>
+  <header class="console-header">
+    <h1>Projects</h1>
+    <p>
+      {
+        user.is_admin
+          ? "As an administrator you can manage every project on this server."
+          : "The projects you maintain. An administrator adds maintainers to a project."
+      }{" "}
+      Open a project to list, unlist or delete its versions.
+    </p>
+  </header>
+
+  {
+    summaries.length === 0 ? (
+      <section class="console-empty" aria-labelledby="projects-empty">
+        {user.is_admin ? (
+          <>
+            <h2 id="projects-empty">No projects yet</h2>
+            <p>
+              A project is named after its Python package and decides who may publish it. Create one
+              and add its maintainers on the <a href="/admin/projects">admin projects page</a>.
+            </p>
+          </>
+        ) : (
+          <>
+            <h2 id="projects-empty">You are not a maintainer of any project yet</h2>
+            <p>To publish documentation here:</p>
+            <ol>
+              <li>
+                Ask an administrator of this server to add your account,{" "}
+                <code>{user.username}</code>, as a maintainer of your project.
+              </li>
+              <li>
+                Create an <a href="/settings#upload-tokens">upload token</a>, or register a{" "}
+                <a href="/settings#trusted-publishers">trusted publisher</a> to upload from GitHub
+                Actions.
+              </li>
+              <li>
+                Run <code>papyri gen</code> then <code>papyri upload</code>; the version appears
+                here, and on the docs site.
+              </li>
+            </ol>
+          </>
+        )}
+      </section>
+    ) : (
+      <div class="console-project-list">
+        {summaries.map((p) => {
+          const last = p.lastUpload;
+          const actor = last ? describeActor(last.actor) : null;
+          const recent = p.versions.slice(0, RECENT);
+          return (
+            <article class="console-card console-card--wide" aria-labelledby={`proj-${p.id}`}>
+              <div class="console-card-head">
+                <h2 id={`proj-${p.id}`}>
+                  <a class="console-card-title" href={projectHref(p.name)}>
+                    {p.name}
+                  </a>
+                </h2>
+                <span class="console-badges">
+                  {p.latest ? (
+                    <span class="console-badge console-badge--ok">latest {p.latest.ver}</span>
+                  ) : (
+                    <span class="console-badge">nothing listed</span>
+                  )}
+                  {p.unlistedCount > 0 && (
+                    <span class="console-badge console-badge--warn">
+                      {p.unlistedCount} unlisted
+                    </span>
+                  )}
+                  {last && !last.ok && (
+                    <span class="console-badge console-badge--error">last upload failed</span>
+                  )}
+                </span>
+              </div>
+              <ul class="console-meta">
+                <li>
+                  {p.versions.length} version{p.versions.length === 1 ? "" : "s"}
+                </li>
+                <li>
+                  {last && actor ? (
+                    <span title={formatUtc(last.at)}>
+                      Last upload {formatAgo(last.at)} by {actor.text}
+                    </span>
+                  ) : (
+                    "No uploads recorded"
+                  )}
+                </li>
+                <li>
+                  {p.publisherRepos.length > 0 ? (
+                    <>Trusted publisher: {p.publisherRepos.join(", ")}</>
+                  ) : (
+                    <>
+                      No trusted publisher: <a href="/settings#trusted-publishers">set one up</a>
+                    </>
+                  )}
+                </li>
+              </ul>
+              {recent.length === 0 ? (
+                <p class="console-muted console-small">
+                  No versions yet. Upload one with <code>papyri upload</code>.
+                </p>
+              ) : (
+                <ul class="console-version-list" aria-label={`Recent versions of ${p.name}`}>
+                  {recent.map((v) => (
+                    <li>
+                      <span class="console-version">{v.ver}</span>
+                      {v.latest && <span class="console-badge console-badge--ok">latest</span>}
+                      {!v.ingested ? (
+                        <span class="console-badge">archived only</span>
+                      ) : v.unlisted ? (
+                        <span class="console-badge console-badge--warn">unlisted</span>
+                      ) : null}
+                      {v.ingestedAt !== null && (
+                        <span class="console-when" title={formatUtc(v.ingestedAt)}>
+                          {formatAgo(v.ingestedAt)}
+                        </span>
+                      )}
+                      {v.ingested && (
+                        <a href={v.href} aria-label={`View ${p.name} ${v.ver} docs`}>
+                          docs ↗
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div class="console-card-actions">
+                <a
+                  class="console-btn console-btn--small console-btn--primary"
+                  href={projectHref(p.name)}
+                >
+                  {p.versions.length > RECENT
+                    ? `Manage all ${p.versions.length} versions`
+                    : "Manage versions"}
+                </a>
+                {p.latest && (
+                  <a class="console-btn console-btn--small" href={p.latest.href}>
+                    View latest docs ↗
+                  </a>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    )
+  }
+</ConsoleLayout>
+
+<style>
+  .console-project-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+</style>

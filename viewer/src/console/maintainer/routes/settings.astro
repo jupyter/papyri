@@ -1,5 +1,5 @@
 ---
-import BaseLayout from "../../../shared/layouts/BaseLayout.astro";
+import ConsoleLayout from "../../layouts/ConsoleLayout.astro";
 import AccountSettingsPanel from "../../components/AccountSettingsPanel.tsx";
 import GithubSettingsPanel from "../../components/GithubSettingsPanel.tsx";
 import UploadTokenPanel from "../../components/UploadTokenPanel.tsx";
@@ -42,30 +42,38 @@ const passkeys = auth.listPasskeyCredentials(user.id).map((c) => ({
 }));
 ---
 
-<BaseLayout title="Account settings — Papyri">
+<ConsoleLayout title="Account settings — Papyri console" active="settings" isAdmin={user.is_admin}>
   <div class="settings-page">
     <div class="settings-card">
       <header class="settings-card-header">
         <h1>Account settings</h1>
         <p>
-          Manage your account. Your projects and their versions are on
-          <a href="/my-projects">My projects</a>. To change other accounts, use the
-          <a href="/admin/users">admin panel</a>.
+          Sign-in methods and the credentials that let you publish. Your projects and their versions
+          are on <a href="/projects">Projects</a>.{
+            user.is_admin && (
+              <>
+                {" "}
+                To change other accounts, use <a href="/admin/users">Admin › Users</a>.
+              </>
+            )
+          }
         </p>
       </header>
-      <h2 class="settings-section-title">GitHub</h2>
+      <h2 class="settings-section-title" id="github">GitHub</h2>
       <GithubSettingsPanel client:load initialGithubUsername={user.github_username} />
 
-      <h2 class="settings-section-title">Passkeys</h2>
+      <h2 class="settings-section-title" id="passkeys">Passkeys</h2>
       <PasskeyPanel client:load initial={passkeys} />
 
-      <h2 class="settings-section-title">Upload tokens</h2>
+      <h2 class="settings-section-title" id="upload-tokens">Upload tokens</h2>
       <UploadTokenPanel client:load initial={tokens} projects={projects} isAdmin={user.is_admin} />
 
-      <h2 class="settings-section-title">Trusted publishers (GitHub Actions)</h2>
+      <h2 class="settings-section-title" id="trusted-publishers">
+        Trusted publishers (GitHub Actions)
+      </h2>
       <TrustedPublisherPanel client:load initial={publishers} projects={projects} />
 
-      <h2 class="settings-section-title">Password</h2>
+      <h2 class="settings-section-title" id="password">Password</h2>
       {
         user.must_change_password && (
           <div class="settings-must-change" role="alert">
@@ -77,13 +85,15 @@ const passkeys = auth.listPasskeyCredentials(user.id).map((c) => ({
       <AccountSettingsPanel client:load mustChange={user.must_change_password} />
     </div>
   </div>
-</BaseLayout>
+</ConsoleLayout>
 
 <style>
   .settings-page {
     display: flex;
     justify-content: center;
-    padding: 32px 16px;
+  }
+  .settings-section-title {
+    scroll-margin-top: 1rem;
   }
   .settings-card {
     width: 100%;
@@ -103,7 +113,7 @@ const passkeys = auth.listPasskeyCredentials(user.id).map((c) => ({
   }
   .settings-card-header p {
     font-size: 13px;
-    color: var(--muted, #666);
+    color: var(--fg-muted, #666);
     margin: 0;
   }
   .settings-section-title {

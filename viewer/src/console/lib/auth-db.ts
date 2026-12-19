@@ -26,7 +26,7 @@
  *   upload_events   — one row per accepted `PUT /api/bundle`: project, version,
  *                     outcome, and who uploaded it (principal kind plus a
  *                     snapshot of username / token name / GitHub run), shown
- *                     to maintainers on /my-projects. Snapshots, not foreign
+ *                     to maintainers on /projects/<pkg>. Snapshots, not foreign
  *                     keys, so history outlives deleted users and tokens.
  *
  * Authorization model: a `project` is a package/module name. An admin

@@ -2,13 +2,14 @@
 import BaseLayout from "../../../shared/layouts/BaseLayout.astro";
 import LoginForm from "../../components/LoginForm.tsx";
 import { isAuthenticated } from "../../lib/auth.ts";
+import { CONSOLE_HOME, docsHref } from "../../../shared/lib/role.ts";
 import { demoSeedActive, DEMO_USERNAME, DEMO_PASSWORD, getAuthDb } from "../../lib/auth-db.ts";
 
 export const prerender = false;
 
 // Already signed in (valid, unexpired session) → no reason to show the form.
 if (await isAuthenticated(Astro)) {
-  return Astro.redirect("/");
+  return Astro.redirect(CONSOLE_HOME);
 }
 
 // Surface the dev demo credentials only when the demo user was actually seeded.
@@ -24,15 +25,22 @@ if (demoSeedActive()) {
 }
 ---
 
-<BaseLayout title="Login - Papyri Viewer">
+<BaseLayout title="Sign in — Papyri console">
   <div class="login-page">
     <div class="login-card">
       <header class="login-card-header">
         <span class="login-card-mark" aria-hidden="true">&para;</span>
         <h1>Sign in to Papyri</h1>
-        <p>Sign in to access admin tools, or <a href="/">browse docs as a guest</a>.</p>
+        <p>
+          Maintainers sign in here to publish and manage their projects' documentation. Reading the
+          docs needs no account: <a href={docsHref("/")}>browse them as a guest</a>.
+        </p>
       </header>
       <LoginForm client:load demo={demo} />
+      <p class="login-card-footer">
+        No account? Accounts are created by an administrator of this server; ask one to add you as a
+        maintainer of your project.
+      </p>
     </div>
   </div>
 </BaseLayout>
@@ -69,9 +77,16 @@ if (demoSeedActive()) {
     font-size: 20px;
     margin: 0 0 6px 0;
   }
-  .login-card-header p {
+  .login-card-header p,
+  .login-card-footer {
     font-size: 13px;
-    color: var(--muted, #666);
+    color: var(--fg-muted, #666);
     margin: 0;
+  }
+  .login-card-footer {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border, #e5e5e5);
+    text-align: center;
   }
 </style>

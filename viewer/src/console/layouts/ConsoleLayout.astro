@@ -1,0 +1,37 @@
+---
+// Shell for the signed-in pages of the admin host: BaseLayout plus a nav
+// strip (Home, Projects, Account settings, and Admin for admins) so every
+// console page is one click from the others. AdminLayout nests inside it.
+import BaseLayout from "../../shared/layouts/BaseLayout.astro";
+import "../styles/console.css";
+
+interface Props {
+  title: string;
+  active: "home" | "projects" | "settings" | "admin";
+  isAdmin: boolean;
+}
+
+const { title, active, isAdmin } = Astro.props;
+
+const tabs = [
+  { id: "home", href: "/home", label: "Home" },
+  { id: "projects", href: "/projects", label: "Projects" },
+  { id: "settings", href: "/settings", label: "Account settings" },
+  ...(isAdmin ? [{ id: "admin", href: "/admin", label: "Admin" }] : []),
+];
+---
+
+<BaseLayout title={title}>
+  <div class="console-page">
+    <nav class="console-nav" aria-label="Console">
+      {
+        tabs.map((tab) => (
+          <a href={tab.href} aria-current={tab.id === active ? "page" : undefined}>
+            {tab.label}
+          </a>
+        ))
+      }
+    </nav>
+    <slot />
+  </div>
+</BaseLayout>

@@ -1,6 +1,6 @@
 // Client island: the signed-in user's avatar button at the far right of the
-// header. Clicking it opens a dropdown with the account links (Settings,
-// Admin) and Logout. Display preferences live in the separate cog SettingsMenu,
+// header. Clicking it opens a dropdown with the console links (Home,
+// Projects, Account settings, Admin) and Logout. Display preferences live in the separate cog SettingsMenu,
 // not here.
 //
 // When no GitHub avatar is linked we render a generated placeholder: a colored
@@ -105,11 +105,14 @@ export default function UserMenu({
             {username}
           </div>
           <div className="user-menu-divider" role="separator" />
-          <a href="/settings" className="user-menu-item" role="menuitem">
-            Settings
+          <a href="/home" className="user-menu-item" role="menuitem">
+            Console home
           </a>
-          <a href="/my-projects" className="user-menu-item" role="menuitem">
-            My projects
+          <a href="/projects" className="user-menu-item" role="menuitem">
+            Projects
+          </a>
+          <a href="/settings" className="user-menu-item" role="menuitem">
+            Account settings
           </a>
           {isAdmin && (
             <a href="/admin" className="user-menu-item" role="menuitem">

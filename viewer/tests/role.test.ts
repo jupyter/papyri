@@ -60,7 +60,9 @@ describe("routeOwner", () => {
   it.each([
     "/login",
     "/settings",
-    "/my-projects",
+    "/home",
+    "/projects",
+    "/projects/numpy",
     "/admin",
     "/admin/users",
     "/api/auth/login",
@@ -150,8 +152,8 @@ describe("decideRole", () => {
     });
   });
 
-  it("sends the admin host's root to the account page", () => {
-    expect(decide(admin, "/")).toEqual({ kind: "redirect", to: "/settings" });
+  it("sends the admin host's root to the console home", () => {
+    expect(decide(admin, "/")).toEqual({ kind: "redirect", to: "/home" });
   });
 
   it("serves text search from neither split role, only a single process", () => {
@@ -235,8 +237,10 @@ describe("route tiers", () => {
   );
   it.each([
     "/settings",
-    "/my-projects",
-    "/my-projects/numpy/2.0",
+    "/home",
+    "/projects",
+    "/projects/numpy",
+    "/projects/numpy/2.0",
     "/api/account/tokens",
     "/api/oidc/publishers",
     "/api/delete-bundle",

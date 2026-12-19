@@ -925,7 +925,10 @@ CI use the token path and pay their own compute.
   crossings to remove: `validate` / `backref-validate` (console) still use
   `docs/` layout and xref code, and `shared/components/SiteHeader` imports
   `console/lib/auth` for the user menu.
-- **Maintainer pages, next steps** (after `/my-projects`, see done log):
+- **Maintainer pages, next steps** (after `/my-projects`, see done log;
+  since 2026-12-19 the console has a landing page at `/home`, where the
+  admin host's `/` redirects, and My projects became `/projects`,
+  `/projects/<pkg>` and `/projects/<pkg>/<ver>`):
   - Project owners who can add/remove members without an admin: not for
     now (Em, 2026-12-18); admins assign maintainers by hand.
   - Gen-time warnings in the ingest report: the bundle carries none today.

@@ -4,10 +4,9 @@
 // never renders bundle content, so no identifiers, text or HTML from the
 // bundle appear here; the docs host has the pages themselves.
 //
-// Auth: a session is required (the route sits under `/my-projects` in
-// signed-in tier) and membership is checked here: an admin, or a
-// member of the project.
-import BaseLayout from "../../../../../shared/layouts/BaseLayout.astro";
+// Auth: a session is required (signed-in tier) and membership is checked
+// here: an admin, or a maintainer of the project.
+import ConsoleLayout from "../../../../layouts/ConsoleLayout.astro";
 import { getSessionUser } from "../../../../lib/auth.ts";
 import { getAuthDb } from "../../../../lib/auth-db.ts";
 import { getBackends } from "../../../../../shared/lib/backends.ts";
@@ -15,6 +14,7 @@ import { countBrokenBackrefs } from "../../../../../shared/lib/graph.ts";
 import { isVersionUnlisted } from "../../../../../shared/lib/ir-reader.ts";
 import { linkForBundle } from "../../../../../shared/lib/links.ts";
 import { docsHref } from "../../../../../shared/lib/role.ts";
+import { projectHref } from "../../../../lib/projects.ts";
 import "../../../../styles/admin.css";
 
 export const prerender = false;
@@ -25,7 +25,7 @@ if (!user) return Astro.redirect("/login");
 const pkg = Astro.params.pkg!;
 const ver = Astro.params.ver!;
 if (!(await getAuthDb()).canUserUploadProject(user.id, pkg)) {
-  return new Response("Not a member of this project", { status: 403 });
+  return new Response("Not a maintainer of this project", { status: 403 });
 }
 
 const { graphDb } = await getBackends();
@@ -74,12 +74,25 @@ const sizeKiB = Math.round(bundle.bundle_size_bytes / 1024);
 const uploaded = new Date(bundle.ingested_at * 1000).toISOString().slice(0, 16).replace("T", " ");
 ---
 
-<BaseLayout title={`Report · ${pkg} ${ver} — Papyri`}>
+<ConsoleLayout
+  title={`Report · ${pkg} ${ver} — Papyri console`}
+  active="projects"
+  isAdmin={user.is_admin}
+>
   <div class="admin-page">
-    <p><a href="/my-projects">← My projects</a></p>
-    <h1>
-      <code>{pkg} {ver}</code>
-    </h1>
+    <nav class="console-crumbs" aria-label="Breadcrumb">
+      <ol>
+        <li><a href="/projects">Projects</a></li>
+        <li><a href={projectHref(pkg)}>{pkg}</a></li>
+        <li aria-current="page">{ver}</li>
+      </ol>
+    </nav>
+    <header class="console-header console-header-row">
+      <h1>Ingest report: <code>{pkg} {ver}</code></h1>
+      <a class="console-btn console-btn--primary" href={docsHref(linkForBundle(pkg, ver))}>
+        View docs ↗
+      </a>
+    </header>
     <table class="admin-stats-table admin-deploy-table">
       <tbody>
         <tr><td>Size</td><td>{sizeKiB.toLocaleString()} KiB</td></tr>
@@ -87,11 +100,6 @@ const uploaded = new Date(bundle.ingested_at * 1000).toISOString().slice(0, 16).
         <tr><td>Visibility</td><td>{unlisted ? "unlisted" : "listed"}</td></tr>
         <tr
           ><td>Content hash</td><td><code>{bundle.content_hash?.slice(0, 16) ?? "none"}</code></td
-          ></tr
-        >
-        <tr
-          ><td>Docs</td><td
-            ><a href={docsHref(linkForBundle(pkg, ver))}>open on the docs site</a></td
           ></tr
         >
       </tbody>
@@ -193,4 +201,4 @@ const uploaded = new Date(bundle.ingested_at * 1000).toISOString().slice(0, 16).
       }
     </section>
   </div>
-</BaseLayout>
+</ConsoleLayout>

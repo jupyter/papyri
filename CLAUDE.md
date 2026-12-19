@@ -245,7 +245,8 @@ viewer/                   TypeScript Astro web renderer
       components/, layouts/, styles/  Admin and maintainer panels
       public/routes/      No session: login, api/auth, PUT api/bundle,
                           api/oidc/audience, validate/backref-validate
-      maintainer/routes/  Any signed-in user: settings, my-projects,
+      maintainer/routes/  Any signed-in user: home (console landing),
+                          projects (+ /<pkg>, /<pkg>/<ver>), settings,
                           api/account, api/oidc/publishers, delete-bundle,
                           bundle-visibility
       admin/routes/       is_admin only: admin/*, nodes, ir-stats, reingest,

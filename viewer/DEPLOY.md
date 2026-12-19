@@ -284,7 +284,7 @@ file lives in: `src/docs/routes` (docs), `src/console/*/routes` (admin),
 | Role | Serves | Storage |
 |---|---|---|
 | `docs` | Bundle index, bundle/API/doc/example pages, images, assets, `search.json`, `bundles.json`, `raw.json`, diff, the per-bundle node browser | Graph DB opened **read-only**; never opens the auth DB |
-| `admin` | `/login`, `/settings`, `/my-projects`, `/admin/*`, every `/api/auth`, `/api/account`, `/api/oidc`, `PUT /api/bundle`, reingest/clear/delete, the admin-only corpus tools `/nodes` and `/ir-stats` (escaped values and counts, no rendered IR), and `…/<ver>/{validate,backref-validate}` | Owns both DBs: creates them, applies migrations |
+| `admin` | `/login`, `/home` (where the admin host's `/` redirects), `/settings`, `/projects/*`, `/admin/*`, every `/api/auth`, `/api/account`, `/api/oidc`, `PUT /api/bundle`, reingest/clear/delete, the admin-only corpus tools `/nodes` and `/ir-stats` (escaped values and counts, no rendered IR), and `…/<ver>/{validate,backref-validate}` | Owns both DBs: creates them, applies migrations |
 | `all` (unset) | Everything, as a single process | — |
 
 Full-text search (`/text-search`, `…/<ver>/text-search`, and their JSON

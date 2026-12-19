@@ -25,7 +25,7 @@ export default function LoginForm({ demo = null }: Props) {
       });
 
       if (response.ok) {
-        window.location.href = "/";
+        window.location.href = "/home";
       } else {
         const data = await response.json();
         setError((data as { message?: string }).message || "Login failed");
@@ -66,7 +66,7 @@ export default function LoginForm({ demo = null }: Props) {
       const result = (await verResp.json()) as { ok: boolean; error?: string };
       if (!result.ok) throw new Error(result.error ?? "authentication failed");
 
-      window.location.href = "/";
+      window.location.href = "/home";
     } catch (err) {
       setError(err instanceof Error ? err.message : "Passkey login failed");
     } finally {

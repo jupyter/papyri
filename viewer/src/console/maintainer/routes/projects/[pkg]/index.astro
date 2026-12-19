@@ -1,0 +1,224 @@
+---
+// One project: its versions newest first, with list/unlist and delete
+// (`POST /api/bundle-visibility`, `POST /api/delete-bundle`, both re-check
+// membership), who may publish it, and the recent upload log.
+//
+// Auth: a session is required (signed-in tier) and membership is checked
+// here: an admin, or a maintainer of the project. Metadata only; versions
+// link out to the docs host.
+import ConsoleLayout from "../../../../layouts/ConsoleLayout.astro";
+import ProjectVersionsPanel from "../../../../components/ProjectVersionsPanel.tsx";
+import { getSessionUser } from "../../../../lib/auth.ts";
+import { getAuthDb } from "../../../../lib/auth-db.ts";
+import {
+  describeActor,
+  formatAgo,
+  formatUtc,
+  loadProjectSummaries,
+} from "../../../../lib/projects.ts";
+
+export const prerender = false;
+
+const user = await getSessionUser(Astro);
+if (!user) return Astro.redirect("/login");
+
+const pkg = Astro.params.pkg!;
+const auth = await getAuthDb();
+const project = auth.getProjectByName(pkg);
+if (!project) return new Response("No such project", { status: 404 });
+if (!auth.canUserUploadProject(user.id, pkg)) {
+  return new Response("Not a maintainer of this project", { status: 403 });
+}
+
+const [summary] = await loadProjectSummaries(auth, [project]);
+const maintainers = auth.listMembers(project.id).map((m) => m.username);
+const publishers = auth.listOidcPublishers(project.id);
+const uploads = auth.listUploadEvents(pkg, 20).map((e) => ({
+  id: e.id,
+  version: e.version,
+  at: e.at,
+  ok: e.ok,
+  error: e.error,
+  ...describeActor(e.actor),
+}));
+const listedCount = summary.versions.filter((v) => v.ingested && !v.unlisted).length;
+---
+
+<ConsoleLayout title={`${pkg} — Papyri console`} active="projects" isAdmin={user.is_admin}>
+  <nav class="console-crumbs" aria-label="Breadcrumb">
+    <ol>
+      <li><a href="/projects">Projects</a></li>
+      <li aria-current="page">{pkg}</li>
+    </ol>
+  </nav>
+  <header class="console-header console-header-row">
+    <h1><code>{pkg}</code></h1>
+    {
+      summary.latest && (
+        <a class="console-btn console-btn--primary" href={summary.latest.href}>
+          View latest docs ↗
+        </a>
+      )
+    }
+  </header>
+
+  <dl class="console-stats">
+    <div class="console-stat">
+      <dt>Latest</dt>
+      <dd>
+        {summary.latest ? <code>{summary.latest.ver}</code> : <span class="console-muted">—</span>}
+      </dd>
+    </div>
+    <div class="console-stat">
+      <dt>Listed</dt>
+      <dd>{listedCount}</dd>
+    </div>
+    <div class="console-stat">
+      <dt>Unlisted</dt>
+      <dd>{summary.unlistedCount}</dd>
+    </div>
+    <div class="console-stat">
+      <dt>Last upload</dt>
+      <dd>
+        {
+          summary.lastUpload ? (
+            <span title={formatUtc(summary.lastUpload.at)}>{formatAgo(summary.lastUpload.at)}</span>
+          ) : (
+            <span class="console-muted">never</span>
+          )
+        }
+      </dd>
+    </div>
+  </dl>
+
+  <section class="console-section" aria-labelledby="versions">
+    <h2 id="versions">Versions</h2>
+    <p class="console-muted console-small">
+      Newest first. <strong>Unlist</strong> hides a version from listings and from "latest" but keeps
+      its pages reachable by direct URL; <strong>Delete</strong> removes it for good.
+    </p>
+    <ProjectVersionsPanel client:load project={pkg} initial={summary.versions} />
+  </section>
+
+  <section class="console-section" aria-labelledby="publishing">
+    <h2 id="publishing">Who can publish</h2>
+    <div class="console-grid console-grid--fit">
+      <div class="console-card">
+        <h3>Maintainers</h3>
+        {
+          maintainers.length === 0 ? (
+            <p class="console-muted console-small">No maintainers yet.</p>
+          ) : (
+            <ul class="console-meta">
+              {maintainers.map((m) => (
+                <li>{m}</li>
+              ))}
+            </ul>
+          )
+        }
+        <p class="console-muted console-small">
+          {
+            user.is_admin ? (
+              <>
+                Add or remove maintainers on the <a href="/admin/projects">admin projects page</a>.
+              </>
+            ) : (
+              "An administrator adds or removes maintainers."
+            )
+          }
+        </p>
+      </div>
+      <div class="console-card">
+        <h3>Trusted publishers</h3>
+        {
+          publishers.length === 0 ? (
+            <p class="console-muted console-small">
+              None. A trusted publisher lets a GitHub Actions workflow upload without a stored
+              token.
+            </p>
+          ) : (
+            <ul class="console-links">
+              {publishers.map((pub) => (
+                <li>
+                  <code>{pub.repository}</code>
+                  <span>
+                    {pub.workflow_ref}
+                    {pub.environment ? `, environment ${pub.environment}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+        <p class="console-small">
+          <a href="/settings#trusted-publishers">Manage trusted publishers</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="console-section" aria-labelledby="uploads">
+    <h2 id="uploads">Recent uploads</h2>
+    {
+      uploads.length === 0 ? (
+        <p class="console-muted">No uploads recorded yet.</p>
+      ) : (
+        <div class="console-table-wrap">
+          <table class="console-table">
+            <thead>
+              <tr>
+                <th scope="col">When</th>
+                <th scope="col">Version</th>
+                <th scope="col">By</th>
+                <th scope="col">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {uploads.map((u) => (
+                <tr>
+                  <td class="console-nowrap" title={formatUtc(u.at)}>
+                    {formatAgo(u.at)}
+                  </td>
+                  <td>
+                    <code>{u.version}</code>
+                  </td>
+                  <td>
+                    {u.href ? (
+                      <a href={u.href} rel="noopener noreferrer">
+                        {u.text}
+                      </a>
+                    ) : (
+                      u.text
+                    )}
+                  </td>
+                  <td>
+                    {u.ok ? (
+                      <span class="console-badge console-badge--ok">ok</span>
+                    ) : (
+                      <details>
+                        <summary>
+                          <span class="console-badge console-badge--error">failed</span>
+                        </summary>
+                        <p class="console-small console-upload-error">{u.error ?? "No details."}</p>
+                      </details>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+  </section>
+</ConsoleLayout>
+
+<style>
+  .console-upload-error {
+    margin: 0.35rem 0 0;
+    max-width: 40ch;
+    font-family: var(--mono);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+</style>

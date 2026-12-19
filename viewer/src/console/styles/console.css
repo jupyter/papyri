@@ -1,0 +1,610 @@
+/* Console shell: the signed-in pages of the admin host (home, projects,
+ * account settings) and the nav strip AdminLayout shares with them.
+ *
+ * Loaded from ConsoleLayout.astro. Colors come from the theme tokens in
+ * shared/styles/global.css so light and dark both work; class names are
+ * namespaced console-* so these rules cannot leak into the docs pages. */
+
+.console-page {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+/* ---- Console navigation ---- */
+.console-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: -0.75rem 0 1.75rem;
+  padding: 0.25rem;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.console-nav a {
+  padding: 0.4rem 0.9rem;
+  border-radius: 7px;
+  color: var(--fg-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.console-nav a:hover {
+  color: var(--fg);
+  background: color-mix(in oklab, var(--surface) 60%, transparent);
+}
+
+.console-nav a[aria-current="page"] {
+  color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.console-page :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- Page header, breadcrumbs ---- */
+.console-header {
+  margin-bottom: 1.5rem;
+}
+
+.console-header h1 {
+  margin: 0 0 0.35rem;
+  font-size: 1.6rem;
+  line-height: 1.25;
+}
+
+.console-header p {
+  margin: 0;
+  color: var(--fg-muted);
+  max-width: 62ch;
+}
+
+.console-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.console-crumbs {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  color: var(--fg-muted);
+}
+
+.console-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.console-crumbs li + li::before {
+  content: "/";
+  margin-right: 0.35rem;
+  color: var(--border);
+}
+
+/* ---- Sections and cards ---- */
+.console-section {
+  margin-bottom: 2rem;
+}
+
+.console-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.console-section-head h2,
+.console-section > h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+}
+
+.console-section-head h2 {
+  margin: 0;
+}
+
+/* Undo the compact uppercase `section h2` used by qualname pages. */
+.console-section h2,
+.console-card h2,
+.console-empty h2 {
+  color: var(--fg);
+  text-transform: none;
+  letter-spacing: 0;
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.console-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.console-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1.1rem 1.2rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.console-card h2,
+.console-card h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.console-card p {
+  margin: 0;
+}
+
+.console-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+}
+
+.console-card-title {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--fg);
+}
+
+a.console-card-title:visited {
+  color: var(--fg);
+}
+
+.console-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.25rem;
+}
+
+.console-card--wide {
+  padding: 1.25rem 1.4rem;
+}
+
+.console-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.console-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  color: var(--fg-muted);
+}
+
+.console-muted {
+  color: var(--fg-muted);
+}
+
+.console-small {
+  font-size: 0.875rem;
+}
+
+/* Key/value list (stats on the project page, account summary). */
+.console-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.35rem 1rem;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.console-facts dt {
+  color: var(--fg-muted);
+}
+
+.console-facts dd {
+  margin: 0;
+}
+
+.console-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 2rem;
+}
+
+.console-stat {
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.console-stat dt {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--fg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.console-stat dd {
+  margin: 0.15rem 0 0;
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+
+/* ---- Recent versions list inside a project card ---- */
+.console-version-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.console-version-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+
+.console-version-list .console-when {
+  margin-left: auto;
+  color: var(--fg-muted);
+  font-size: 0.82rem;
+}
+
+.console-version {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+/* ---- Badges ---- */
+.console-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.console-badge {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--adm-neutral-accent);
+  border-radius: 999px;
+  background: var(--adm-neutral-bg);
+  color: var(--adm-neutral-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.console-badge--ok {
+  border-color: var(--adm-tip-accent);
+  background: var(--adm-tip-bg);
+  color: var(--adm-tip-accent);
+}
+
+.console-badge--info {
+  border-color: var(--adm-note-accent);
+  background: var(--adm-note-bg);
+  color: var(--adm-note-accent);
+}
+
+.console-badge--warn {
+  border-color: var(--adm-warning-accent);
+  background: var(--adm-warning-bg);
+  color: var(--adm-warning-accent);
+}
+
+.console-badge--error {
+  border-color: var(--adm-danger-accent);
+  background: var(--adm-danger-bg);
+  color: var(--adm-danger-accent);
+}
+
+/* ---- Buttons (links styled as buttons, and real buttons) ---- */
+.console-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.4rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+a.console-btn:visited {
+  color: var(--fg);
+}
+
+.console-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.console-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.console-btn--primary,
+a.console-btn--primary:visited {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.console-btn--primary:hover:not(:disabled) {
+  color: #fff;
+  background: color-mix(in oklab, var(--accent) 85%, black);
+}
+
+html[data-theme="dark"] .console-btn--primary,
+html[data-theme="dark"] a.console-btn--primary:visited {
+  color: #0f1419;
+}
+
+.console-btn--danger {
+  color: var(--adm-danger-accent);
+  border-color: color-mix(in oklab, var(--adm-danger-accent) 45%, var(--border));
+}
+
+.console-btn--danger:hover:not(:disabled) {
+  color: var(--adm-danger-accent);
+  border-color: var(--adm-danger-accent);
+  background: var(--adm-danger-bg);
+}
+
+.console-btn--small {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.8rem;
+}
+
+.console-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
+/* ---- Tables ---- */
+.console-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.console-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.console-table th,
+.console-table td {
+  padding: 0.55rem 0.8rem;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--border);
+}
+
+.console-table tbody tr:last-child > * {
+  border-bottom: none;
+}
+
+.console-table thead th {
+  color: var(--fg-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--surface-alt);
+}
+
+.console-table tbody th {
+  font-weight: 400;
+}
+
+.console-num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.console-nowrap {
+  white-space: nowrap;
+}
+
+/* ---- Notices ---- */
+.console-notice {
+  margin: 0.75rem 0;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 0.9rem;
+}
+
+.console-notice--ok {
+  border-color: var(--adm-tip-accent);
+  background: var(--adm-tip-bg);
+}
+
+.console-notice--warn {
+  border-color: var(--adm-warning-accent);
+  background: var(--adm-warning-bg);
+}
+
+.console-notice--error {
+  border-color: var(--adm-danger-accent);
+  background: var(--adm-danger-bg);
+}
+
+/* ---- Empty state ---- */
+.console-empty {
+  padding: 1.75rem 1.5rem;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.console-empty h2,
+.console-empty h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+}
+
+.console-empty p {
+  margin: 0 0 0.75rem;
+  color: var(--fg-muted);
+  max-width: 64ch;
+}
+
+.console-empty ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.console-empty li + li {
+  margin-top: 0.35rem;
+}
+
+/* ---- Steps (how to publish) ---- */
+.console-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.console-steps > li {
+  position: relative;
+  padding-left: 2.1rem;
+  counter-increment: step;
+}
+
+.console-steps > li + li {
+  margin-top: 0.9rem;
+}
+
+.console-steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0.05rem;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 50%;
+  background: var(--adm-note-bg);
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.45rem;
+  text-align: center;
+}
+
+.console-code {
+  display: block;
+  margin: 0.4rem 0 0;
+  padding: 0.55rem 0.75rem;
+  overflow-x: auto;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  white-space: pre;
+}
+
+/* ---- Link list (account, admin tools) ---- */
+.console-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.console-links li {
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.console-links li:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.console-links a {
+  font-weight: 600;
+}
+
+.console-links span {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--fg-muted);
+}
+
+.console-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Admin pages (AdminLayout, the ingest report) nest .admin-page inside the
+   console shell, which already provides the outer spacing. */
+.console-page .admin-page {
+  padding-top: 0;
+}
+
+/* Two side-by-side cards that share the full width (home: account + admin). */
+.console-grid--fit {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+
+.console-header h1 code,
+.console-stat code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}

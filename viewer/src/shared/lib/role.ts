@@ -132,6 +132,12 @@ export function routeOwner(pathname: string, routes: RouteTable): Owner {
   return routes.match(pathname)?.owner ?? "docs";
 }
 
+/**
+ * The console landing page on the admin host. It cannot be `/` itself: in a
+ * single process `/` is the docs index, so the admin role redirects `/` here.
+ */
+export const CONSOLE_HOME = "/home";
+
 export type RoleDecision =
   { kind: "serve" } | { kind: "redirect"; to: string } | { kind: "not-found" };
 
@@ -150,10 +156,10 @@ export function decideRole(
   const owner = routeOwner(url.pathname, routes);
   if (owner === "shared" || owner === cfg.role) return { kind: "serve" };
   if (owner === "none") return { kind: "not-found" };
-  // The admin host's home is the account page (any signed-in user; guests
-  // get bounced to /login). Not /admin: requireAdminPage sends non-admins to
-  // `/`, which would loop.
-  if (cfg.role === "admin" && url.pathname === "/") return { kind: "redirect", to: "/settings" };
+  // The admin host's home is the console landing page (any signed-in user;
+  // guests get bounced to /login). Not /admin: requireAdminPage sends
+  // non-admins to `/`, which would loop.
+  if (cfg.role === "admin" && url.pathname === "/") return { kind: "redirect", to: CONSOLE_HOME };
   if (method !== "GET" && method !== "HEAD") return { kind: "not-found" };
   const origin = owner === "admin" ? cfg.adminOrigin : cfg.docsOrigin;
   assert(origin !== null);

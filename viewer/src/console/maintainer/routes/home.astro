@@ -1,0 +1,243 @@
+---
+// Console home: where a signed-in user lands on the admin host (`/` there
+// redirects here, as does a fresh login). Greets the user and points at what
+// they most likely came for: their projects, how to publish a version, their
+// account, and for admins the admin tools.
+//
+// The middleware already sends guests to /login (signed-in tier); this
+// resolves the user and fails safe if the session vanished mid-request.
+// Metadata only: package names, versions, dates and counts, never bundle
+// content.
+import ConsoleLayout from "../../layouts/ConsoleLayout.astro";
+import { getSessionUser } from "../../lib/auth.ts";
+import { getAuthDb } from "../../lib/auth-db.ts";
+import {
+  byRecentActivity,
+  formatAgo,
+  formatUtc,
+  loadProjectSummaries,
+  projectHref,
+  projectsFor,
+} from "../../lib/projects.ts";
+import { docsHref, siteOrigin } from "../../../shared/lib/role.ts";
+
+export const prerender = false;
+
+const user = await getSessionUser(Astro);
+if (!user) return Astro.redirect("/login");
+
+const auth = await getAuthDb();
+const projects = projectsFor(auth, user);
+const summaries = (await loadProjectSummaries(auth, projects)).sort(byRecentActivity);
+const SHOWN = 6;
+const shown = summaries.slice(0, SHOWN);
+
+const tokenCount = auth.listUploadTokens(user.id).length;
+const projectIds = new Set(projects.map((p) => p.id));
+const publisherCount = auth
+  .listOidcPublishers()
+  .filter((pub) => projectIds.has(pub.project_id)).length;
+const passkeyCount = auth.listPasskeyCredentials(user.id).length;
+const userCount = user.is_admin ? auth.userCount() : 0;
+
+const uploadUrl = (siteOrigin() ?? Astro.url.origin) + "/api/bundle";
+const examplePkg = shown[0]?.name ?? "<pkg>";
+---
+
+<ConsoleLayout title="Home — Papyri console" active="home" isAdmin={user.is_admin}>
+  <header class="console-header">
+    <h1>Welcome, {user.username}</h1>
+    <p>
+      This is the Papyri console, where maintainers publish and manage the documentation of their
+      projects. Readers browse it on the <a href={docsHref("/")}>docs site</a>.
+    </p>
+  </header>
+
+  {
+    user.must_change_password && (
+      <p class="console-notice console-notice--warn" role="alert">
+        An administrator reset your password to a temporary one.{" "}
+        <a href="/settings#password">Choose a new password</a> before continuing.
+      </p>
+    )
+  }
+
+  <section class="console-section" aria-labelledby="home-projects">
+    <div class="console-section-head">
+      <h2 id="home-projects">{user.is_admin ? "Projects" : "Your projects"}</h2>
+      {
+        summaries.length > 0 && (
+          <a href="/projects">
+            {summaries.length > SHOWN ? `All ${summaries.length} projects →` : "Manage projects →"}
+          </a>
+        )
+      }
+    </div>
+    {
+      summaries.length === 0 ? (
+        <div class="console-empty">
+          <h3>
+            {user.is_admin ? "No projects yet" : "You are not a maintainer of any project yet"}
+          </h3>
+          {user.is_admin ? (
+            <p>
+              Create a project and add its maintainers on the{" "}
+              <a href="/admin/projects">admin projects page</a>. A project is named after its Python
+              package.
+            </p>
+          ) : (
+            <p>
+              An administrator of this deployment adds maintainers to projects by hand. Ask one to
+              add your account (<code>{user.username}</code>) to the projects you publish; they will
+              show up here.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div class="console-grid">
+          {shown.map((p) => (
+            <article class="console-card">
+              <div class="console-card-head">
+                <h3>
+                  <a class="console-card-title" href={projectHref(p.name)}>
+                    {p.name}
+                  </a>
+                </h3>
+                <span class="console-badges">
+                  {p.latest ? (
+                    <span class="console-badge console-badge--ok">latest {p.latest.ver}</span>
+                  ) : (
+                    <span class="console-badge">nothing listed</span>
+                  )}
+                  {p.unlistedCount > 0 && (
+                    <span class="console-badge console-badge--warn">
+                      {p.unlistedCount} unlisted
+                    </span>
+                  )}
+                </span>
+              </div>
+              <ul class="console-meta">
+                <li>
+                  {p.versions.length} version{p.versions.length === 1 ? "" : "s"}
+                </li>
+                {p.lastUpload ? (
+                  <li title={formatUtc(p.lastUpload.at)}>
+                    {p.lastUpload.ok ? "uploaded" : "upload failed"} {formatAgo(p.lastUpload.at)}
+                  </li>
+                ) : (
+                  <li>no uploads recorded</li>
+                )}
+              </ul>
+              {p.lastUpload && !p.lastUpload.ok && (
+                <p class="console-small">
+                  <span class="console-badge console-badge--error">last upload failed</span>{" "}
+                  <a href={projectHref(p.name) + "#uploads"}>see why</a>
+                </p>
+              )}
+              <div class="console-card-actions">
+                <a class="console-btn console-btn--small" href={projectHref(p.name)}>
+                  Manage
+                </a>
+                {p.latest && (
+                  <a class="console-btn console-btn--small" href={p.latest.href}>
+                    View docs ↗
+                  </a>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )
+    }
+  </section>
+
+  <div class="console-stack">
+    <section class="console-card console-card--wide" aria-labelledby="home-publish">
+      <h2 id="home-publish">Publish a version</h2>
+      <ol class="console-steps">
+        <li>
+          Build the documentation bundle in your project's repository:
+          <code class="console-code">papyri gen papyri.toml</code>
+        </li>
+        <li>
+          Authenticate with an <a href="/settings#upload-tokens">upload token</a>
+          {tokenCount > 0 ? ` (you have ${tokenCount})` : ""}, or from CI with a <a
+            href="/settings#trusted-publishers">trusted publisher</a
+          >{publisherCount > 0 ? ` (${publisherCount} registered)` : ""}: GitHub Actions then needs
+          no secret at all.
+        </li>
+        <li>
+          Upload it to this server:
+          <code class="console-code"
+            >{
+              `PAPYRI_UPLOAD_URL=${uploadUrl} \\\nPAPYRI_UPLOAD_TOKEN=papyri_pat_… \\\n  papyri upload ~/.papyri/data/${examplePkg}_<version>`
+            }</code
+          >
+        </li>
+      </ol>
+    </section>
+
+    <div class="console-grid console-grid--fit">
+      <section class="console-card console-card--wide" aria-labelledby="home-account">
+        <h2 id="home-account">Your account</h2>
+        <dl class="console-facts">
+          <dt>GitHub</dt>
+          <dd>
+            {
+              user.github_username ? (
+                <>linked as {user.github_username}</>
+              ) : (
+                <span class="console-muted">not linked</span>
+              )
+            }
+          </dd>
+          <dt>Passkeys</dt>
+          <dd>{passkeyCount === 0 ? <span class="console-muted">none</span> : passkeyCount}</dd>
+          <dt>Upload tokens</dt>
+          <dd>{tokenCount === 0 ? <span class="console-muted">none</span> : tokenCount}</dd>
+          <dt>Role</dt>
+          <dd>{user.is_admin ? "administrator" : "maintainer"}</dd>
+        </dl>
+        <div class="console-card-actions">
+          <a class="console-btn console-btn--small" href="/settings">Account settings</a>
+        </div>
+      </section>
+
+      {
+        user.is_admin && (
+          <section class="console-card console-card--wide" aria-labelledby="home-admin">
+            <h2 id="home-admin">Administration</h2>
+            <ul class="console-links">
+              <li>
+                <a href="/admin/projects">Projects</a>
+                <span>
+                  {summaries.length} project{summaries.length === 1 ? "" : "s"}; create them and add
+                  maintainers
+                </span>
+              </li>
+              <li>
+                <a href="/admin/users">Users</a>
+                <span>
+                  {userCount} account{userCount === 1 ? "" : "s"}; add users, reset passwords, grant
+                  admin
+                </span>
+              </li>
+              <li>
+                <a href="/admin">Overview</a>
+                <span>Deployment and storage status</span>
+              </li>
+              <li>
+                <a href="/admin/inventories">Inventories</a>
+                <span>External (intersphinx) inventories for cross-links</span>
+              </li>
+              <li>
+                <a href="/admin/maintenance">Maintenance</a>
+                <span>Reingest, delete bundles, clear the store</span>
+              </li>
+            </ul>
+          </section>
+        )
+      }
+    </div>
+  </div>
+</ConsoleLayout>

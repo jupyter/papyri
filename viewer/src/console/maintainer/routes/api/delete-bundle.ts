@@ -7,7 +7,7 @@
 // Auth:   an admin, or a member of the project named by `pkg` — the handler
 //         calls requireProjectAccess() (console/lib/auth.ts) on top of the middleware's
 //         signed-in-tier gate. Used by /admin/maintenance and
-//         /my-projects.
+//         /projects/<pkg>.
 // Response: JSON { ok, deletedBlobs, deletedNodes, rawDeleted, elapsed_s }.
 
 import type { APIRoute } from "astro";

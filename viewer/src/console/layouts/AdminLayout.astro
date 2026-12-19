@@ -1,9 +1,10 @@
 ---
-// Shared shell for every /admin/* page: BaseLayout + a tab strip linking the
-// admin sub-pages, with the current one highlighted. Each page loads only the
+// Shared shell for every /admin/* page: the console shell (ConsoleLayout,
+// with "Admin" active) + a tab strip linking the admin sub-pages, with the
+// current one highlighted. Each page loads only the
 // data its own section needs, so the heavier queries (graph stats, inventory
 // search) no longer run on every admin visit.
-import BaseLayout from "../../shared/layouts/BaseLayout.astro";
+import ConsoleLayout from "./ConsoleLayout.astro";
 import "../styles/admin.css";
 
 interface Props {
@@ -22,7 +23,7 @@ const tabs = [
 ] as const;
 ---
 
-<BaseLayout title={title}>
+<ConsoleLayout title={title} active="admin" isAdmin>
   <div class="admin-page">
     <h1>Admin</h1>
     <nav class="admin-nav" aria-label="Admin sections">
@@ -40,4 +41,4 @@ const tabs = [
     </nav>
     <slot />
   </div>
-</BaseLayout>
+</ConsoleLayout>
