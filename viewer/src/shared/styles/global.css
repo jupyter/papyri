@@ -1356,6 +1356,11 @@ html[data-inline-members] .inline-members-list {
     transform 0.1s,
     border-color 0.15s;
 }
+/* `display: flex` above outranks the UA `[hidden] { display: none }`, so the
+   landing-page filter (BundleGridSearch) toggling `hidden` did nothing. */
+.bundle-card[hidden] {
+  display: none;
+}
 .bundle-card:hover {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   transform: translateY(-2px);
