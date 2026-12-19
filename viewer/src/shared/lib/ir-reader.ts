@@ -13,6 +13,7 @@ import { decode as decodeIR, type BlobStore, type GraphDb } from "papyri-ingest"
 import { IR_TYPE_NAMES } from "./ir-types.ts";
 import { linkForAsset } from "./links.ts";
 import { qualnameToSlug, slugToQualname } from "./slugs.ts";
+import { compareVersionsDesc, pickLatest } from "./versions.ts";
 export { qualnameToSlug, slugToQualname };
 
 // ---------------------------------------------------------------------------
@@ -26,39 +27,16 @@ export interface IngestedBundle {
   unlisted: boolean;
 }
 
-/**
- * Compare two version strings; later version sorts first.
- * Best-effort: numeric segments are compared numerically, the rest
- * falls back to localeCompare. Good enough for typical PEP 440 strings;
- * not a full semver/PEP 440 parser.
- */
-export function compareVersionsDesc(a: string, b: string): number {
-  const pa = a.split(/[.\-+]/);
-  const pb = b.split(/[.\-+]/);
-  const n = Math.max(pa.length, pb.length);
-  for (let i = 0; i < n; i++) {
-    const sa = pa[i] ?? "";
-    const sb = pb[i] ?? "";
-    const na = /^\d+$/.test(sa) ? Number(sa) : NaN;
-    const nb = /^\d+$/.test(sb) ? Number(sb) : NaN;
-    if (!Number.isNaN(na) && !Number.isNaN(nb)) {
-      if (na !== nb) return nb - na;
-      continue;
-    }
-    const cmp = sa.localeCompare(sb);
-    if (cmp !== 0) return -cmp;
-  }
-  return 0;
-}
-
 export interface IngestedPackage {
   pkg: string;
   versions: string[];
+  /** Newest final release, else the newest version (see `pickLatest`). */
   latest: string;
 }
 
 /**
- * Distinct packages with their listed versions, latest first. Unlisted
+ * Distinct packages with their listed versions, newest first. `latest` skips
+ * dev and pre-releases when the package has a final release. Unlisted
  * versions are left out, so they never show in the bundle list or the version
  * picker and never resolve as "latest"; a package whose versions are all
  * unlisted is left out entirely.
@@ -74,7 +52,7 @@ export async function listIngestedPackages(graphDb: GraphDb): Promise<IngestedPa
   const out: IngestedPackage[] = [];
   for (const [pkg, versions] of byPkg) {
     versions.sort(compareVersionsDesc);
-    out.push({ pkg, versions, latest: versions[0]! });
+    out.push({ pkg, versions, latest: pickLatest(versions)! });
   }
   out.sort((a, b) => a.pkg.localeCompare(b.pkg));
   return out;

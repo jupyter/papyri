@@ -813,12 +813,6 @@ Old raw archives in the CBOR format are re-generated, not migrated
   error shapes are in use across endpoints — `{ ok: false, error }`,
   `{ error }`, and `{ success: false, message }` — so a client cannot
   write one handler. Pick one and route everything through `api-utils.ts`.
-- **`qualname-page.ts` duplicates `version-utils.ts`.** `_PRE_RE`,
-  `_DEV_RE` and `isPreRelease` are copied with a comment justifying it as
-  avoiding "heavier imports"; `version-utils.ts` imports only modules
-  `qualname-page.ts` already imports. Import `classifyVersionString`.
-  Relatedly `compareVersionsDesc` lives in `ir-reader.ts`, the IR decoder,
-  and belongs in `version-utils.ts`.
 
 ## Open work — Adoption / CI integration
 
@@ -1326,6 +1320,10 @@ Findings are filed as open work above; what landed in this pass:
 - Crossrefs default to latest linking version per source package
   (`bucketBackrefs`/`filterToLatestVersionPerPkg`; PEP 440 pre-release
   exclusion; wildcards always kept).
+- One PEP 440 parser (`shared/lib/versions.ts`) for sorting and dev/pre
+  detection; `latest` (URL, landing card, version banner, unpinned xrefs)
+  is the newest final release, and the landing page never links dev or
+  pre-release docs (the project page still lists them).
 - Unresolved-link warnings: inline `<span class="xref unresolved">` +
   `/…/validate` report (`collectXrefsDetailed`).
 - Incoming broken-link report `/…/backref-validate` + count badge

@@ -16,7 +16,7 @@
 //   2. getBackrefs — return blob-backed documents that link to a target.
 
 import type { GraphDb } from "papyri-ingest";
-import { compareVersionsDesc } from "./ir-reader.ts";
+import { compareVersionsDesc, pickLatest } from "./versions.ts";
 
 export interface RefTuple {
   pkg: string;
@@ -64,11 +64,9 @@ export async function resolveRef(graphDb: GraphDb, ref: RefTuple): Promise<RefTu
     [ref.pkg, ref.kind, ref.path]
   );
   if (rows.length === 0) return null;
-  // Numeric-aware version sort (so 10.0.0 > 2.0.0); localeCompare would order
-  // these lexically and pick the wrong "latest". compareVersionsDesc puts the
-  // newest first.
-  rows.sort((a, b) => compareVersionsDesc(a.version, b.version));
-  const best = rows[0]!;
+  // Same pick as the `latest` URL: the newest final release, else the newest.
+  const latest = pickLatest(rows.map((r) => r.version).sort(compareVersionsDesc));
+  const best = rows.find((r) => r.version === latest)!;
   return { pkg: best.package, ver: best.version, kind: best.category, path: best.identifier };
 }
 

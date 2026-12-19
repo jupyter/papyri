@@ -14,8 +14,8 @@ import {
   type IngestedDoc,
   type IRNode,
   type SectionNode,
-  compareVersionsDesc,
 } from "../../shared/lib/ir-reader.ts";
+import { compareVersionsDesc, pickLatest } from "../../shared/lib/versions.ts";
 import { linkForRef } from "../../shared/lib/links.ts";
 import type { RefTuple } from "../../shared/lib/graph.ts";
 
@@ -84,15 +84,6 @@ function unwrapExampleSection(doc: IngestedDoc): ExampleSection | null {
   return { title: titleText || "Examples", children: kids };
 }
 
-// PEP 440 pre-release / dev patterns (mirrors version-utils.ts).
-// Inlined here to avoid pulling that module's heavier imports.
-const _PRE_RE = /(a|alpha|b|beta|rc)\d*$/i;
-const _DEV_RE = /\.dev\d*$/i;
-
-function isPreRelease(ver: string): boolean {
-  return _PRE_RE.test(ver) || _DEV_RE.test(ver);
-}
-
 /**
  * Filter backrefs to keep only the latest linking version per source package.
  * For each unique (pkg, kind, path), keep only the row with the highest version
@@ -124,10 +115,8 @@ function filterToLatestVersionPerPkg(backrefs: readonly RefTuple[]): RefTuple[] 
 
     if (realVersions.length > 0) {
       // Prefer stable over pre-release when selecting the "latest" linker.
-      const stable = realVersions.filter((b) => !isPreRelease(b.ver));
-      const candidates = stable.length > 0 ? stable : realVersions;
-      candidates.sort((a, b) => compareVersionsDesc(a.ver, b.ver));
-      filtered.push(candidates[0]!);
+      const latest = pickLatest(realVersions.map((b) => b.ver).sort(compareVersionsDesc));
+      filtered.push(realVersions.find((b) => b.ver === latest)!);
     }
   }
   return filtered;

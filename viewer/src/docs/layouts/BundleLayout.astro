@@ -8,11 +8,8 @@ import SiteFooter from "../../shared/components/SiteFooter.astro";
 import BundleSidebar from "../components/BundleSidebar.astro";
 import VersionBanner from "../components/VersionBanner.astro";
 import { loadBundleNav } from "../lib/nav.ts";
-import {
-  compareVersionsDesc,
-  resolveVersion,
-  listIngestedPackages,
-} from "../../shared/lib/ir-reader.ts";
+import { resolveVersion, listIngestedPackages } from "../../shared/lib/ir-reader.ts";
+import { compareVersionsDesc } from "../../shared/lib/versions.ts";
 import { getBackends } from "../../shared/lib/backends.ts";
 import { getVersionStatus, equivalentLatestHref } from "../../shared/lib/version-utils.ts";
 import { getVersionDigests } from "../../shared/lib/graph.ts";

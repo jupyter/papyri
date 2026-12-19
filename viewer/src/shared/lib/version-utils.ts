@@ -1,9 +1,5 @@
-import {
-  compareVersionsDesc,
-  isVersionUnlisted,
-  listIngestedPackages,
-  type IngestedPackage,
-} from "./ir-reader.ts";
+import { isVersionUnlisted, listIngestedPackages, type IngestedPackage } from "./ir-reader.ts";
+import { classifyVersionString } from "./versions.ts";
 import { linkForDoc, linkForExample, linkForQualname } from "./links.ts";
 import type { BlobStore, GraphDb } from "papyri-ingest";
 
@@ -13,15 +9,6 @@ export type VersionStatus =
   | { kind: "dev"; latestVersion: string | null }
   | { kind: "pre"; latestVersion: string | null }
   | { kind: "unlisted"; latestVersion: string | null };
-
-const DEV_RE = /\.dev\d*$/i;
-const PRE_RE = /(a|alpha|b|beta|rc)\d*$/i;
-
-export function classifyVersionString(ver: string): "dev" | "pre" | "release" {
-  if (DEV_RE.test(ver)) return "dev";
-  if (PRE_RE.test(ver)) return "pre";
-  return "release";
-}
 
 /**
  * Determine the version status of `ver` for `pkg` relative to the ingested
@@ -42,11 +29,9 @@ export async function getVersionStatus(
   }
 
   const info = packages.find((p) => p.pkg === pkg);
-  // Latest stable: first version that is a plain release, or fall back to the
-  // first version overall if there are no stable releases.
-  const latestStable = info
-    ? (info.versions.find((v) => classifyVersionString(v) === "release") ?? info.latest)
-    : null;
+  // `latest` is already the newest final release, or the newest version
+  // when there is none.
+  const latestStable = info?.latest ?? null;
   // An unlisted version is absent from `packages` (and may be the package's
   // only one), so check it first.
   if (await isVersionUnlisted(graphDb, pkg, ver)) {
@@ -56,15 +41,13 @@ export async function getVersionStatus(
 
   const kind = classifyVersionString(ver);
 
-  if (kind === "dev") return { kind: "dev", latestVersion: latestStable ?? null };
-  if (kind === "pre") return { kind: "pre", latestVersion: latestStable ?? null };
+  if (kind === "dev") return { kind: "dev", latestVersion: latestStable };
+  if (kind === "pre") return { kind: "pre", latestVersion: latestStable };
 
-  // Stable release — is it the latest?
-  const stableVersions = info.versions.filter((v) => classifyVersionString(v) === "release");
-  if (stableVersions.length === 0) return { kind: "latest" };
-  stableVersions.sort(compareVersionsDesc);
-  if (stableVersions[0] === ver) return { kind: "latest" };
-  return { kind: "old", latestVersion: stableVersions[0]! };
+  // Final release: is it the latest? (`latest` is a final release whenever
+  // the package has one, and this version is one.)
+  if (info.latest === ver) return { kind: "latest" };
+  return { kind: "old", latestVersion: info.latest };
 }
 
 /** The page the viewer is currently rendering, identified by IR address. */

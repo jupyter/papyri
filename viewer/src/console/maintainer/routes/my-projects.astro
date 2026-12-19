@@ -12,8 +12,7 @@ import ProjectVersionsPanel from "../../components/ProjectVersionsPanel.tsx";
 import { getSessionUser } from "../../lib/auth.ts";
 import { getAuthDb, type UploadActor } from "../../lib/auth-db.ts";
 import { getBackends } from "../../../shared/lib/backends.ts";
-import { compareVersionsDesc } from "../../../shared/lib/ir-reader.ts";
-import { classifyVersionString } from "../../../shared/lib/version-utils.ts";
+import { compareVersionsDesc, isFinalRelease } from "../../../shared/lib/versions.ts";
 import { linkForBundle } from "../../../shared/lib/links.ts";
 import { docsHref } from "../../../shared/lib/role.ts";
 import "../../styles/admin.css";
@@ -130,7 +129,7 @@ const rows = projects.map((p) => {
   // Same rule as the docs' version banner: the newest plain release among
   // the listed (ingested, not unlisted) versions, else the newest listed one.
   const live = versions.filter((v) => v.ingested && !v.unlisted);
-  const latest = live.find((v) => classifyVersionString(v.ver) === "release") ?? live[0];
+  const latest = live.find((v) => isFinalRelease(v.ver)) ?? live[0];
   if (latest) latest.latest = true;
   const uploads = auth.listUploadEvents(p.name, 20).map((e) => ({
     id: e.id,

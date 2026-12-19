@@ -1,12 +1,15 @@
 ---
 // Landing-page card. One card per package. The card body links to the latest
-// docs (`/project/<pkg>/latest/`) via a stretched link; a footer link always
-// points to the project detail page (`/project/<pkg>/`). Counts reflect the
-// latest available version.
+// release's docs (`/project/<pkg>/latest/`) via a stretched link; a footer link
+// always points to the project detail page (`/project/<pkg>/`). Counts reflect
+// the latest version. Dev and pre-release docs are never linked from here:
+// when a package has no final release, the card body goes to the project
+// page, which lists every version.
 import { loadBundleNav } from "../lib/nav.ts";
 import { getBackends } from "../../shared/lib/backends.ts";
 import { linkForBundle, linkForPkg } from "../../shared/lib/links.ts";
 import { urlVersionForLatest } from "../../shared/lib/static.ts";
+import { isFinalRelease } from "../../shared/lib/versions.ts";
 
 interface Props {
   pkg: string;
@@ -22,8 +25,9 @@ const nav = await loadBundleNav({ blobStore, graphDb }, pkg, latest);
 const docCount = nav.docs.length + nav.tutorials.length;
 const exampleCount = nav.examples.length;
 const summary = typeof nav.meta.summary === "string" ? nav.meta.summary : null;
-const docsHref = linkForBundle(pkg, urlVersionForLatest(latest));
 const detailHref = linkForPkg(pkg);
+const released = isFinalRelease(latest);
+const docsHref = released ? linkForBundle(pkg, urlVersionForLatest(latest)) : detailHref;
 ---
 
 <div class="bundle-card" data-pkg={pkg} data-summary={summary ?? ""}>
@@ -43,7 +47,7 @@ const detailHref = linkForPkg(pkg);
           {pkg}
         </a>
       </span>
-      <span class="bundle-card-version">{latest}</span>
+      <span class="bundle-card-version">{released ? latest : "no release yet"}</span>
     </div>
   </div>
 
