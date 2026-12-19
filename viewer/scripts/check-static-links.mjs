@@ -5,12 +5,12 @@
  *
  * This is the guard against the one way the static and server modes can
  * drift. Both render from the same templates, so their *content* cannot
- * diverge — but the URLs a template emits and the URLs `lib/static-paths.ts`
+ * diverge — but the URLs a template emits and the URLs `docs/lib/static-paths.ts`
  * enumerates are separate pieces of code, and a link to a page nothing
  * enumerated is a 404 that only exists in the snapshot.
  *
  * The snapshot is currently root-hosted: `linkFor*` emits root-absolute
- * paths, so serving it under a sub-path needs base support in `lib/links.ts`
+ * paths, so serving it under a sub-path needs base support in `shared/lib/links.ts`
  * first.
  *
  * Usage: node scripts/check-static-links.mjs [dist/client]

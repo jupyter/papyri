@@ -275,8 +275,11 @@ see `astro.config.mjs`.)
 ## Split deployment (docs + admin)
 
 The same image can run as two processes on two hosts, selected by
-`PAPYRI_ROLE` (logic in `src/lib/role.ts`, compose file
-`docker-compose.split.yaml`):
+`PAPYRI_ROLE` (logic in `src/shared/lib/role.ts`, compose file
+`docker-compose.split.yaml`). Which role serves a route is the folder its
+file lives in: `src/docs/routes` (docs), `src/console/*/routes` (admin),
+`src/shared/routes` (both), `src/local/routes` (single process only); see
+`src/shared/lib/route-areas.ts`.
 
 | Role | Serves | Storage |
 |---|---|---|

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { SqliteGraphDb, type BlobStore } from "papyri-ingest";
-import { collectBundleImages } from "../src/lib/image-index.ts";
+import { collectBundleImages } from "../src/docs/lib/image-index.ts";
 
 const MIGRATION =
   "CREATE TABLE node_index (id INTEGER PRIMARY KEY AUTOINCREMENT, pkg TEXT NOT NULL," +
@@ -49,7 +49,7 @@ describe("image-index.ts", () => {
 
   it("Figure src matches the /assets/project/ route the asset endpoint serves", async () => {
     // Regression: the index used to emit `/assets/<pkg>/<ver>/…`, which 404s —
-    // `pages/assets/project/[pkg]/[ver]/[...asset].ts` serves `/assets/project/…`.
+    // `docs/routes/assets/project/[pkg]/[ver]/[...asset].ts` serves `/assets/project/…`.
     const graphDb = seed([
       {
         node_type: "Figure",

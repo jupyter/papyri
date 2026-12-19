@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { annText, defaultText } from "../src/lib/signature.ts";
+import { annText, defaultText } from "../src/docs/lib/signature.ts";
 
 describe("defaultText", () => {
   it("returns plain string defaults unchanged", () => {

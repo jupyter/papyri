@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { highlight } from "../src/lib/highlight.ts";
+import { highlight } from "../src/docs/lib/highlight.ts";
 
 describe("highlight", () => {
   it("produces dual-theme Shiki HTML for python by default", async () => {

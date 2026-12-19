@@ -1,0 +1,196 @@
+---
+// Maintainer ingest report for one version: counts and package names from
+// the graph DB only. The admin host may read the IR to gather statistics but
+// never renders bundle content, so no identifiers, text or HTML from the
+// bundle appear here; the docs host has the pages themselves.
+//
+// Auth: a session is required (the route sits under `/my-projects` in
+// signed-in tier) and membership is checked here: an admin, or a
+// member of the project.
+import BaseLayout from "../../../../../shared/layouts/BaseLayout.astro";
+import { getSessionUser } from "../../../../lib/auth.ts";
+import { getAuthDb } from "../../../../lib/auth-db.ts";
+import { getBackends } from "../../../../../shared/lib/backends.ts";
+import { countBrokenBackrefs } from "../../../../../shared/lib/graph.ts";
+import { isVersionUnlisted } from "../../../../../shared/lib/ir-reader.ts";
+import { linkForBundle } from "../../../../../shared/lib/links.ts";
+import { docsHref } from "../../../../../shared/lib/role.ts";
+import "../../../../styles/admin.css";
+
+export const prerender = false;
+
+const user = await getSessionUser(Astro);
+if (!user) return Astro.redirect("/login");
+
+const pkg = Astro.params.pkg!;
+const ver = Astro.params.ver!;
+if (!(await getAuthDb()).canUserUploadProject(user.id, pkg)) {
+  return new Response("Not a member of this project", { status: 403 });
+}
+
+const { graphDb } = await getBackends();
+const bundle = await graphDb.get<{
+  bundle_size_bytes: number;
+  ingested_at: number;
+  content_hash: string | null;
+}>(
+  "SELECT bundle_size_bytes, ingested_at, content_hash FROM bundles WHERE module = ? AND version = ?",
+  [pkg, ver]
+);
+if (!bundle) return new Response("No such version", { status: 404 });
+
+const [pages, nodeTypes, outgoing, brokenIncoming, unlisted] = await Promise.all([
+  graphDb.all<{ category: string; n: number }>(
+    "SELECT category, COUNT(*) AS n FROM nodes WHERE package = ? AND version = ? AND has_blob = 1" +
+      " GROUP BY category ORDER BY category",
+    [pkg, ver]
+  ),
+  graphDb.all<{ node_type: string; n: number }>(
+    "SELECT node_type, COUNT(*) AS n FROM node_index WHERE pkg = ? AND ver = ?" +
+      " GROUP BY node_type ORDER BY n DESC",
+    [pkg, ver]
+  ),
+  // Outgoing links grouped by target package. A link resolves when its
+  // target has a page, in that version or (for a version-less "?" target)
+  // in any ingested version.
+  graphDb.all<{ target: string; total: number; resolved: number }>(
+    "SELECT d.package AS target, COUNT(*) AS total," +
+      " SUM(CASE WHEN d.has_blob = 1 OR EXISTS (" +
+      "   SELECT 1 FROM nodes v WHERE v.package = d.package AND v.category = d.category" +
+      "   AND v.identifier = d.identifier AND v.has_blob = 1" +
+      " ) THEN 1 ELSE 0 END) AS resolved" +
+      " FROM links l JOIN nodes s ON s.id = l.source JOIN nodes d ON d.id = l.dest" +
+      " WHERE s.package = ? AND s.version = ?" +
+      " GROUP BY d.package ORDER BY total DESC",
+    [pkg, ver]
+  ),
+  countBrokenBackrefs(graphDb, pkg, ver),
+  isVersionUnlisted(graphDb, pkg, ver),
+]);
+
+const totalLinks = outgoing.reduce((a, r) => a + r.total, 0);
+const totalResolved = outgoing.reduce((a, r) => a + r.resolved, 0);
+const sizeKiB = Math.round(bundle.bundle_size_bytes / 1024);
+const uploaded = new Date(bundle.ingested_at * 1000).toISOString().slice(0, 16).replace("T", " ");
+---
+
+<BaseLayout title={`Report · ${pkg} ${ver} — Papyri`}>
+  <div class="admin-page">
+    <p><a href="/my-projects">← My projects</a></p>
+    <h1>
+      <code>{pkg} {ver}</code>
+    </h1>
+    <table class="admin-stats-table admin-deploy-table">
+      <tbody>
+        <tr><td>Size</td><td>{sizeKiB.toLocaleString()} KiB</td></tr>
+        <tr><td>Ingested</td><td>{uploaded} UTC</td></tr>
+        <tr><td>Visibility</td><td>{unlisted ? "unlisted" : "listed"}</td></tr>
+        <tr
+          ><td>Content hash</td><td><code>{bundle.content_hash?.slice(0, 16) ?? "none"}</code></td
+          ></tr
+        >
+        <tr
+          ><td>Docs</td><td
+            ><a href={docsHref(linkForBundle(pkg, ver))}>open on the docs site</a></td
+          ></tr
+        >
+      </tbody>
+    </table>
+
+    <section class="admin-section">
+      <h2>Pages</h2>
+      {
+        pages.length === 0 ? (
+          <p class="admin-empty">No pages.</p>
+        ) : (
+          <table class="admin-stats-table">
+            <thead>
+              <tr>
+                <>
+                  <th>Kind</th>
+                  <th>Count</th>
+                </>
+              </tr>
+            </thead>
+            <tbody>
+              {pages.map((r) => (
+                <tr>
+                  <td>{r.category}</td>
+                  <td>{r.n.toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )
+      }
+    </section>
+
+    <section class="admin-section">
+      <h2>Links</h2>
+      <p>
+        {totalResolved.toLocaleString()} of {totalLinks.toLocaleString()} outgoing links resolve to an
+        ingested page. Unresolved ones may still resolve through external (intersphinx) inventories.{
+          " "
+        }
+        {brokenIncoming.toLocaleString()}{brokenIncoming >= 500 ? "+" : ""} links from other pages point
+        into this version at pages it does not have.
+      </p>
+      {
+        outgoing.length > 0 && (
+          <table class="admin-stats-table">
+            <thead>
+              <tr>
+                <>
+                  <th>Target package</th>
+                  <th>Links</th>
+                  <th>Resolved</th>
+                </>
+              </tr>
+            </thead>
+            <tbody>
+              {outgoing.map((r) => (
+                <tr>
+                  <td>
+                    <code>{r.target}</code>
+                  </td>
+                  <td>{r.total.toLocaleString()}</td>
+                  <td>{r.resolved.toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )
+      }
+    </section>
+
+    <section class="admin-section">
+      <h2>IR node types</h2>
+      {
+        nodeTypes.length === 0 ? (
+          <p class="admin-empty">No node index for this version.</p>
+        ) : (
+          <table class="admin-stats-table">
+            <thead>
+              <tr>
+                <>
+                  <th>Node type</th>
+                  <th>Count</th>
+                </>
+              </tr>
+            </thead>
+            <tbody>
+              {nodeTypes.map((r) => (
+                <tr>
+                  <td>
+                    <code>{r.node_type}</code>
+                  </td>
+                  <td>{r.n.toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )
+      }
+    </section>
+  </div>
+</BaseLayout>

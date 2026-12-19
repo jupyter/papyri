@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { SqliteGraphDb, registerProject, storeInventory, unloadProject } from "papyri-ingest";
-import { resolveExternalRefs, refKey, type RefTuple } from "../src/lib/graph.ts";
+import { resolveExternalRefs, refKey, type RefTuple } from "../src/shared/lib/graph.ts";
 
 function makeDb(path: string): InstanceType<typeof Database> {
   const db = new Database(path);

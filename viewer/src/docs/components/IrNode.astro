@@ -1,0 +1,16 @@
+---
+// Thin wrapper around docs/lib/render-node.ts so Astro pages can use a component.
+// All dispatch logic lives in render-node.ts; this file just calls it and
+// injects the resulting HTML string.
+import type { IRNode } from "../../shared/lib/ir-reader.ts";
+import { renderNode, type XRefResolver } from "../lib/render-node.ts";
+
+const { node, resolveXref } = Astro.props as {
+  node: IRNode;
+  resolveXref?: XRefResolver;
+};
+
+const html = await renderNode(node, { resolveXref });
+---
+
+<Fragment set:html={html} />

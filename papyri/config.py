@@ -7,7 +7,7 @@ command doesn't fork directories under ``~/.papyri/``. Writers
 
 The ingest store is written by the viewer, so ``ingest_dir`` / ``ingest_db``
 honour the same ``PAPYRI_INGEST_DIR`` / ``PAPYRI_INGEST_DB`` overrides as
-``viewer/src/lib/paths.ts`` — otherwise the Python readers would inspect a
+``viewer/src/shared/lib/paths.ts`` — otherwise the Python readers would inspect a
 different store than the one the viewer serves.
 """
 

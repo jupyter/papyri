@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate viewer/src/lib/ir-schema.ts from papyri.nodes annotations.
+"""Generate viewer/src/console/lib/ir-schema.ts from papyri.nodes annotations.
 
 The viewer's IR stats panel uses this static schema to surface 0-counts for
 fields / union members that the IR could legally contain but the scanned
@@ -115,7 +115,7 @@ export const IR_SCHEMA: IRSchema = """
 def main() -> None:
     schema = build_schema()
     body = json.dumps(schema, indent=2, sort_keys=True)
-    out_path = Path(__file__).resolve().parent.parent / "viewer/src/lib/ir-schema.ts"
+    out_path = Path(__file__).resolve().parent.parent / "viewer/src/console/lib/ir-schema.ts"
     out_path.write_text(HEADER + body + " as const;\n")
     print(f"wrote {out_path} ({len(schema)} node types)")
     print("run `pnpm -C viewer run format` to apply Prettier style.")

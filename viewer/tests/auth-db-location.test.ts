@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mountPointFor, resolveAuthDbLocation } from "../src/lib/auth-db-location.ts";
+import { mountPointFor, resolveAuthDbLocation } from "../src/console/lib/auth-db-location.ts";
 
 const base = { home: "/root", mountPoints: null as string[] | null };
 

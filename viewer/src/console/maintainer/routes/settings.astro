@@ -1,0 +1,145 @@
+---
+import BaseLayout from "../../../shared/layouts/BaseLayout.astro";
+import AccountSettingsPanel from "../../components/AccountSettingsPanel.tsx";
+import GithubSettingsPanel from "../../components/GithubSettingsPanel.tsx";
+import UploadTokenPanel from "../../components/UploadTokenPanel.tsx";
+import PasskeyPanel from "../../components/PasskeyPanel.tsx";
+import TrustedPublisherPanel from "../../components/TrustedPublisherPanel.tsx";
+import { getSessionUser } from "../../lib/auth.ts";
+import { getAuthDb } from "../../lib/auth-db.ts";
+import "../../styles/admin.css";
+
+export const prerender = false;
+
+// Self-service account settings — requires a signed-in user. The middleware
+// already redirects guests (route is in the signed-in tier); this resolves
+// the user for the form and fails safe if the session vanished mid-request.
+const user = await getSessionUser(Astro);
+if (!user) {
+  return Astro.redirect("/login");
+}
+
+const auth = await getAuthDb();
+const tokens = auth.listUploadTokens(user.id);
+// Projects the user may scope a token to: admins may scope to any project,
+// everyone else to the projects they are a member of.
+const projects = user.is_admin
+  ? auth.listProjects().map((p) => p.name)
+  : auth.listUserProjects(user.id);
+// Trusted publishers of the same projects: an admin sees every registration,
+// everyone else only those of the projects they belong to.
+const allPublishers = auth.listOidcPublishers();
+const publishers = user.is_admin
+  ? allPublishers
+  : allPublishers.filter((pub) => projects.includes(pub.project_name));
+const passkeys = auth.listPasskeyCredentials(user.id).map((c) => ({
+  id: c.id,
+  name: c.name,
+  backedUp: c.backed_up,
+  transports: c.transports,
+  created_at: c.created_at,
+  last_used_at: c.last_used_at,
+}));
+---
+
+<BaseLayout title="Account settings — Papyri">
+  <div class="settings-page">
+    <div class="settings-card">
+      <header class="settings-card-header">
+        <h1>Account settings</h1>
+        <p>
+          Manage your account. Your projects and their versions are on
+          <a href="/my-projects">My projects</a>. To change other accounts, use the
+          <a href="/admin/users">admin panel</a>.
+        </p>
+      </header>
+      <h2 class="settings-section-title">GitHub</h2>
+      <GithubSettingsPanel client:load initialGithubUsername={user.github_username} />
+
+      <h2 class="settings-section-title">Passkeys</h2>
+      <PasskeyPanel client:load initial={passkeys} />
+
+      <h2 class="settings-section-title">Upload tokens</h2>
+      <UploadTokenPanel client:load initial={tokens} projects={projects} isAdmin={user.is_admin} />
+
+      <h2 class="settings-section-title">Trusted publishers (GitHub Actions)</h2>
+      <TrustedPublisherPanel client:load initial={publishers} projects={projects} />
+
+      <h2 class="settings-section-title">Password</h2>
+      {
+        user.must_change_password && (
+          <div class="settings-must-change" role="alert">
+            An administrator reset your password to a temporary one. Please choose a new password
+            before continuing.
+          </div>
+        )
+      }
+      <AccountSettingsPanel client:load mustChange={user.must_change_password} />
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  .settings-page {
+    display: flex;
+    justify-content: center;
+    padding: 32px 16px;
+  }
+  .settings-card {
+    width: 100%;
+    max-width: 640px;
+    background: var(--surface, #fff);
+    border: 1px solid var(--border, #e5e5e5);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+    padding: 28px;
+  }
+  .settings-card-header {
+    margin-bottom: 20px;
+  }
+  .settings-card-header h1 {
+    font-size: 20px;
+    margin: 0 0 6px 0;
+  }
+  .settings-card-header p {
+    font-size: 13px;
+    color: var(--muted, #666);
+    margin: 0;
+  }
+  .settings-section-title {
+    font-size: 15px;
+    margin: 0 0 14px 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--border, #eee);
+  }
+  .settings-must-change {
+    margin-bottom: 20px;
+    padding: 12px 14px;
+    border: 1px solid var(--warning-border, #f0c36d);
+    background: var(--warning-bg, #fdf6e3);
+    color: var(--warning-text, #8a6d00);
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  :global(.acct-collapsed) {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  :global(.acct-change-btn) {
+    align-self: flex-start;
+  }
+  :global(.acct-actions) {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  :global(.acct-cancel-btn) {
+    background: var(--surface, #fff);
+    color: var(--text, #333);
+    border: 1px solid var(--border, #ccc);
+  }
+  :global(.acct-cancel-btn:hover:not(:disabled)) {
+    background: var(--hover-bg, #f5f5f5);
+  }
+</style>

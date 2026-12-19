@@ -12,7 +12,7 @@ import {
   exampleParams,
   assetParams,
   type Backends,
-} from "../src/lib/static-paths.ts";
+} from "../src/docs/lib/static-paths.ts";
 
 const BUNDLES_DDL =
   "CREATE TABLE bundles(module TEXT NOT NULL, version TEXT NOT NULL," +

@@ -1,0 +1,629 @@
+/* ---------------------------------------------------------------------------
+   IR-node skin.
+
+   Styles for the semantic class hooks emitted by `src/docs/components/IrNode.astro`.
+   `IrNode.astro` itself carries no <style> block — the component emits class
+   hooks, this file owns the visual rules. Keep IR-specific selectors here and
+   leave layout/chrome in global.css.
+--------------------------------------------------------------------------- */
+
+pre.code {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+}
+pre.code code {
+  background: transparent;
+  padding: 0;
+}
+
+/* Shiki emits inline styles for color, but we still want our own padding. */
+pre.code .shiki-line {
+  display: block;
+}
+
+/* Shiki dual-theme: activate dark palette under system dark mode or manual toggle. */
+@media (prefers-color-scheme: dark) {
+  .shiki,
+  .shiki span {
+    color: var(--shiki-dark) !important;
+    background-color: var(--shiki-dark-bg) !important;
+  }
+}
+html[data-theme="dark"] .shiki,
+html[data-theme="dark"] .shiki span {
+  color: var(--shiki-dark) !important;
+  background-color: var(--shiki-dark-bg) !important;
+}
+
+/* Output from code execution (stdout/stderr). */
+pre.code-output {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 4px 4px;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 0.875em;
+  white-space: pre-wrap;
+  margin-top: 0;
+}
+
+/* Execution status wrapper: positions the status badge relative to the block. */
+.code-block-wrap {
+  position: relative;
+}
+.code-block-wrap pre.code {
+  padding-right: 2.5rem; /* make room for the badge */
+}
+
+/* Execution status badge: floated to the top-right corner of the code block. */
+.exec-status {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1;
+  padding: 0.2em 0.35em;
+  border-radius: 3px;
+  font-family: var(--sans);
+  font-weight: 700;
+  cursor: default;
+  user-select: none;
+}
+
+.exec-status--success {
+  color: #276749;
+  background: #c6f6d5;
+}
+.exec-status--failure {
+  color: #9b2c2c;
+  background: #fed7d7;
+}
+.exec-status--unexpected_exception {
+  color: #7b341e;
+  background: #feebc8;
+}
+.exec-status--syntax_error {
+  color: #9b2c2c;
+  background: #fed7d7;
+}
+.exec-status--compiled {
+  color: var(--fg-muted);
+  background: var(--surface-alt);
+}
+
+html[data-theme="dark"] .exec-status--success {
+  color: #9ae6b4;
+  background: #1a3a2a;
+}
+html[data-theme="dark"] .exec-status--failure {
+  color: #fc8181;
+  background: #2d1515;
+}
+html[data-theme="dark"] .exec-status--unexpected_exception {
+  color: #f6ad55;
+  background: #2d1e0d;
+}
+html[data-theme="dark"] .exec-status--syntax_error {
+  color: #fc8181;
+  background: #2d1515;
+}
+html[data-theme="dark"] .exec-status--compiled {
+  color: var(--fg-muted);
+  background: var(--surface-alt);
+}
+
+dl.params {
+  margin: 0;
+}
+dl.params dt {
+  margin: 0.5rem 0 0.1rem;
+  font-family: var(--mono);
+  font-size: 0.9rem;
+}
+dl.params dt .pname {
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+}
+dl.params dt .ptype {
+  color: var(--fg-muted);
+  font-style: italic;
+}
+dl.params dd {
+  margin: 0 0 0.25rem 1.25rem;
+}
+dl.params dd p {
+  margin: 0.25rem 0;
+}
+
+/* numpydoc "See also" entries: target name (dt) + optional description (dd). */
+dl.see-also {
+  margin: 0;
+}
+dl.see-also dt.see-also-name {
+  margin: 0.5rem 0 0.1rem;
+  font-family: var(--mono);
+  font-size: 0.9rem;
+}
+dl.see-also dd.see-also-desc {
+  margin: 0 0 0.25rem 1.25rem;
+}
+dl.see-also dd.see-also-desc p {
+  margin: 0.25rem 0;
+}
+
+/* Inline parameter references emitted by :param:`name` in docstrings.
+   On hover the same data-param attribute is used to co-highlight the
+   matching .sig-param in the rendered signature via client-side JS. */
+code.param-ref {
+  color: var(--accent);
+  font-family: var(--mono);
+  cursor: default;
+  border-radius: 2px;
+  padding: 0.05em 0.2em;
+}
+code.param-ref.param-highlight,
+.sig-param.param-highlight .sig-param-name {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+a.xref {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px dotted var(--accent);
+}
+a.xref:hover {
+  border-bottom-style: solid;
+}
+.xref.unresolved {
+  color: var(--fg-muted);
+  background: var(--warn-bg);
+  outline: 2px solid var(--warn-border);
+  outline-offset: 2px;
+  padding: 0 0.15em;
+  border-radius: 2px;
+  /* Anchor for the debug tooltip below, and flag the span as inspectable. */
+  position: relative;
+  cursor: help;
+}
+/* Visible hover tooltip showing the underlying RefInfo (module/version/kind/
+   path) so it's clear why the ref didn't resolve. Driven by `data-debug` via
+   content:attr() because native `title` tooltips are slow/flaky. */
+.xref.unresolved:hover::after {
+  content: attr(data-debug);
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  width: max-content;
+  max-width: min(32rem, 80vw);
+  padding: 0.35em 0.55em;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--warn-border);
+  border-radius: 4px;
+  font: normal 0.75rem / 1.4 var(--mono);
+  white-space: normal;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+  pointer-events: none;
+}
+/* Links resolved against an external (intersphinx) inventory — they leave the
+   papyri site, so set them apart from internal xrefs: a distinct teal hue, a
+   dashed (rather than dotted) underline, and a trailing arrow. */
+a.xref.external {
+  color: var(--xref-external);
+  border-bottom: 1px dashed var(--xref-external);
+}
+a.xref.external::after {
+  content: "\2197"; /* ↗ */
+  color: var(--xref-external);
+  font-size: 0.8em;
+  vertical-align: super;
+  margin-left: 0.1em;
+}
+
+aside.admonition {
+  /* Per-kind styling keys off base_type (a finite set: note / tip / important
+     / warning / danger / neutral). Each admonition-<base_type> class below
+     sets the accent, the tinted title-bar background, and the title icon.
+     The body itself stays the neutral surface so only the title bar carries
+     the category colour; the defaults cover an unstyled fallback. */
+  --adm-accent: var(--accent);
+  --adm-title-bg: var(--admonition-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cline x1='12' y1='16' x2='12' y2='12'/%3E%3Cline x1='12' y1='8' x2='12.01' y2='8'/%3E%3C/svg%3E");
+  border-left: 3px solid var(--adm-accent);
+  background: var(--admonition-bg);
+  padding: 0 0.75rem 0.5rem;
+  margin: 1rem 0;
+}
+aside.admonition .admonition-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-weight: 600;
+  color: var(--adm-accent);
+  /* Bleed the tinted title bar out to the aside's padding edges so it reads
+     as a header band sitting above the neutral body. */
+  margin: 0 -0.75rem 0.5rem;
+  padding: 0.3rem 0.75rem;
+  background: var(--adm-title-bg);
+}
+aside.admonition .admonition-title::before {
+  content: "";
+  flex: none;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  -webkit-mask: var(--adm-icon) center / contain no-repeat;
+  mask: var(--adm-icon) center / contain no-repeat;
+}
+aside.admonition-note {
+  --adm-accent: var(--adm-note-accent);
+  --adm-title-bg: var(--adm-note-bg);
+}
+aside.admonition-tip {
+  --adm-accent: var(--adm-tip-accent);
+  --adm-title-bg: var(--adm-tip-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='13 2 3 14 12 14 11 22 21 10 12 10 13 2'/%3E%3C/svg%3E");
+}
+aside.admonition-important {
+  --adm-accent: var(--adm-important-accent);
+  --adm-title-bg: var(--adm-important-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2'/%3E%3C/svg%3E");
+}
+aside.admonition-warning {
+  --adm-accent: var(--adm-warning-accent);
+  --adm-title-bg: var(--adm-warning-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z'/%3E%3Cline x1='12' y1='9' x2='12' y2='13'/%3E%3Cline x1='12' y1='17' x2='12.01' y2='17'/%3E%3C/svg%3E");
+}
+aside.admonition-danger {
+  --adm-accent: var(--adm-danger-accent);
+  --adm-title-bg: var(--adm-danger-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2'/%3E%3Cline x1='12' y1='8' x2='12' y2='12'/%3E%3Cline x1='12' y1='16' x2='12.01' y2='16'/%3E%3C/svg%3E");
+}
+aside.admonition-neutral {
+  --adm-accent: var(--adm-neutral-accent);
+  --adm-title-bg: var(--adm-neutral-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z'/%3E%3Cline x1='7' y1='7' x2='7.01' y2='7'/%3E%3C/svg%3E");
+}
+
+/* Per-kind admonitions: aliases and style overrides for specific kinds.
+   Most kinds inherit their base_type's styling, but some get custom icons
+   or different visual treatments for better UX. */
+
+/* Kinds that map to "note": use note styling */
+aside.admonition-seealso {
+  --adm-accent: var(--adm-note-accent);
+  --adm-title-bg: var(--adm-note-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/%3E%3C/svg%3E");
+}
+aside.admonition-topic {
+  --adm-accent: var(--adm-note-accent);
+  --adm-title-bg: var(--adm-note-bg);
+}
+aside.admonition-admonition {
+  --adm-accent: var(--adm-note-accent);
+  --adm-title-bg: var(--adm-note-bg);
+}
+aside.admonition-rubric {
+  --adm-accent: var(--adm-note-accent);
+  --adm-title-bg: var(--adm-note-bg);
+}
+
+/* Kinds that map to "tip": use tip styling */
+aside.admonition-hint {
+  --adm-accent: var(--adm-tip-accent);
+  --adm-title-bg: var(--adm-tip-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='13 2 3 14 12 14 11 22 21 10 12 10 13 2'/%3E%3C/svg%3E");
+}
+
+/* Kinds that map to "warning": use warning styling */
+aside.admonition-attention {
+  --adm-accent: var(--adm-warning-accent);
+  --adm-title-bg: var(--adm-warning-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z'/%3E%3Cline x1='12' y1='9' x2='12' y2='13'/%3E%3Cline x1='12' y1='17' x2='12.01' y2='17'/%3E%3C/svg%3E");
+}
+aside.admonition-caution {
+  --adm-accent: var(--adm-warning-accent);
+  --adm-title-bg: var(--adm-warning-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z'/%3E%3Cline x1='12' y1='9' x2='12' y2='13'/%3E%3Cline x1='12' y1='17' x2='12.01' y2='17'/%3E%3C/svg%3E");
+}
+
+/* Kinds that map to "danger": use danger styling */
+aside.admonition-error {
+  --adm-accent: var(--adm-danger-accent);
+  --adm-title-bg: var(--adm-danger-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2'/%3E%3Cline x1='12' y1='8' x2='12' y2='12'/%3E%3Cline x1='12' y1='16' x2='12.01' y2='16'/%3E%3C/svg%3E");
+}
+
+/* Kinds that map to "neutral": version-related and deprecated notices */
+aside.admonition-versionadded {
+  --adm-accent: var(--adm-neutral-accent);
+  --adm-title-bg: var(--adm-neutral-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+}
+aside.admonition-versionchanged {
+  --adm-accent: var(--adm-neutral-accent);
+  --adm-title-bg: var(--adm-neutral-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7'/%3E%3Cpath d='M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z'/%3E%3C/svg%3E");
+}
+aside.admonition-deprecated {
+  --adm-accent: var(--adm-neutral-accent);
+  --adm-title-bg: var(--adm-neutral-bg);
+  --adm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='3' y1='3' x2='21' y2='21'/%3E%3C/svg%3E");
+}
+
+details.fallback {
+  background: var(--error-bg);
+  border: 2px solid var(--error-border);
+  border-radius: 4px;
+  padding: 0.25rem 0.5rem;
+  margin: 0.5rem 0;
+  font-size: 0.8rem;
+}
+details.fallback summary {
+  cursor: pointer;
+  color: var(--fg-muted);
+  font-family: var(--mono);
+}
+details.fallback pre {
+  overflow-x: auto;
+  max-height: 20rem;
+  background: var(--bg);
+  border-radius: 3px;
+  padding: 0.5rem;
+  margin: 0.25rem 0;
+  font-size: 0.75rem;
+}
+
+/* KaTeX display math gets its own margin; inline math inherits line-height. */
+div.math {
+  margin: 0.75rem 0;
+  overflow-x: auto;
+}
+code.math-error {
+  color: var(--math-error-fg);
+  background: var(--math-error-bg);
+  border: 1px dashed var(--math-error-fg);
+}
+
+/* KaTeX dark mode: inherit surrounding text color so math renders in the
+   right palette. KaTeX CSS defaults to black; override in dark contexts. */
+@media (prefers-color-scheme: dark) {
+  .katex,
+  .katex-html {
+    color: inherit;
+  }
+}
+html[data-theme="dark"] .katex,
+html[data-theme="dark"] .katex-html {
+  color: inherit;
+}
+
+/* Inline role markers (like :py:class:`X`). The graph resolves XRef, not
+   InlineRole, so these render as styled inline code until they get
+   cross-referenced. */
+code.role {
+  background: var(--warn-bg);
+  color: var(--accent);
+  padding: 0.05em 0.3em;
+  border-radius: 2px;
+  outline: 2px solid var(--warn-border);
+  outline-offset: 1px;
+}
+
+/* Definition / field lists from RST: term + description blocks. */
+dl.deflist,
+dl.fieldlist {
+  margin: 0.75rem 0;
+}
+dl.deflist > dt,
+dl.fieldlist > dt {
+  font-family: var(--mono);
+  font-weight: 600;
+  margin-top: 0.5rem;
+}
+dl.deflist > dd,
+dl.fieldlist > dd {
+  margin-left: 1.25rem;
+}
+dl.deflist > dd > p:first-child,
+dl.fieldlist > dd > p:first-child {
+  margin-top: 0.15rem;
+}
+
+/* Structured tables from the Table / TableRow / TableCell IR nodes
+   (e.g. :list-table: directives). Tokens flip with the site theme. */
+table.ir-table {
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+  font-size: 0.95em;
+  max-width: 100%;
+}
+table.ir-table th,
+table.ir-table td {
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+table.ir-table thead th {
+  background: var(--surface);
+  font-weight: 600;
+}
+/* Discreet zebra striping: a barely-there tint on alternate body rows so dense
+   tables stay scannable without a heavy grid. */
+table.ir-table tbody tr:nth-child(even) td {
+  background: var(--table-stripe);
+}
+table.ir-table td > p:first-child,
+table.ir-table th > p:first-child {
+  margin-top: 0;
+}
+table.ir-table td > p:last-child,
+table.ir-table th > p:last-child {
+  margin-bottom: 0;
+}
+
+/* Footnotes from RST: superscripted inline references, and block-level
+   footnote definitions that link back to the place they were cited. */
+a.footnote-reference {
+  text-decoration: none;
+  color: var(--accent);
+}
+a.footnote-reference sup {
+  font-size: 0.75em;
+  line-height: 0;
+}
+a.footnote-reference:hover sup {
+  text-decoration: underline;
+}
+
+div.footnote {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0.35rem 0;
+  font-size: 0.875rem;
+  color: var(--fg);
+}
+div.footnote .footnote-body {
+  flex: 1;
+  min-width: 0;
+}
+div.footnote .footnote-body > p {
+  margin: 0 0 0.25rem;
+}
+div.footnote .footnote-body > p:last-child {
+  margin-bottom: 0;
+}
+a.footnote-backref {
+  text-decoration: none;
+  color: var(--fg-muted);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+a.footnote-backref:hover {
+  color: var(--accent);
+}
+a.footnote-backref .footnote-label {
+  font-weight: 600;
+}
+a.footnote-backref .footnote-backref-arrow {
+  margin-left: 0.15em;
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+
+/* Brief highlight when arrived via in-page jump from a reference. */
+div.footnote:target,
+a.footnote-reference:target {
+  background: var(--admonition-bg);
+  border-radius: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.substitution {
+  font-style: italic;
+  color: var(--fg-muted);
+  background: var(--warn-bg);
+  outline: 2px solid var(--warn-border);
+  outline-offset: 2px;
+  padding: 0 0.1em;
+  border-radius: 2px;
+}
+
+span.unimplemented {
+  color: var(--fg-muted);
+  font-style: italic;
+  background: var(--error-bg);
+  outline: 2px solid var(--error-border);
+  outline-offset: 2px;
+  padding: 0 0.1em;
+  border-radius: 2px;
+}
+
+div.unimplemented {
+  color: var(--fg-muted);
+  font-style: italic;
+  background: var(--error-bg);
+  border-left: 4px solid var(--error-border);
+  padding: 0.25rem 0.5rem;
+  margin: 0.5rem 0;
+  border-radius: 0 3px 3px 0;
+}
+
+/* Figures rendered from IR Fig nodes. Cap image width to the column so
+   large plots don't force horizontal scroll on the main content. */
+figure.fig {
+  margin: 1rem 0;
+  text-align: center;
+}
+figure.fig img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+}
+/* Tighten paragraphs inside list items. Default <p> margins make
+   single-paragraph <li>s look excessively spaced; collapse the margin
+   entirely when the <p> stands alone, and keep a small gap between
+   stacked paragraphs in multi-paragraph items. */
+li > p {
+  margin-block: 0.25em;
+}
+li > p:only-child {
+  margin-block: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Client-side visibility toggles.
+
+   Two data-attributes on <html> drive these via attribute selectors so the
+   feature works with zero JS re-render — just a CSS class toggle. The
+   attributes are applied by the inline head script (no flash) and kept in
+   sync by SettingsMenu.tsx.
+--------------------------------------------------------------------------- */
+
+/* Hide type annotations: the colon+type span, the arrow+return span. */
+html[data-hide-types] .sig-annotation,
+html[data-hide-types] .sig-return,
+html[data-hide-types] .sig-arrow,
+html[data-hide-types] .sig-punct:has(+ .sig-annotation) {
+  display: none;
+}
+
+/* Hide private members (name starts with "_"). Applied to <li> elements that
+   carry the .member-private class emitted by the slug page template. */
+html[data-hide-private] li.member-private {
+  display: none;
+}
+
+/* External links: open in a new tab and show a small "leave-site" icon.
+   The icon uses a CSS mask so it inherits currentColor and works in both
+   light and dark mode without any theme-specific override. */
+a.ext-link::after {
+  content: "";
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-left: 0.25em;
+  vertical-align: middle;
+  opacity: 0.75;
+  background-color: currentColor;
+  /* Feather "external-link" icon scaled to 12×12. */
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M9 6.5V9.5a1 1 0 01-1 1H2.5a1 1 0 01-1-1V4a1 1 0 011-1H5M7.5 1.5h3v3M5 7L10.5 1.5' stroke='black' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M9 6.5V9.5a1 1 0 01-1 1H2.5a1 1 0 01-1-1V4a1 1 0 011-1H5M7.5 1.5h3v3M5 7L10.5 1.5' stroke='black' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}

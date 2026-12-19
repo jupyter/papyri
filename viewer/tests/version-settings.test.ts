@@ -18,8 +18,8 @@ import {
   setVersionSettings,
   SqliteGraphDb,
 } from "papyri-ingest";
-import { listBundlesFromDb, listIngestedPackages } from "../src/lib/ir-reader.ts";
-import { getVersionStatus } from "../src/lib/version-utils.ts";
+import { listBundlesFromDb, listIngestedPackages } from "../src/shared/lib/ir-reader.ts";
+import { getVersionStatus } from "../src/shared/lib/version-utils.ts";
 
 const fixture = path.resolve(import.meta.dirname, "fixtures", "papyri-0.0.10.papyri");
 const dir = mkdtempSync(path.join(tmpdir(), "papyri-settings-"));

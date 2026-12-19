@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { renderNode } from "../src/lib/render-node.ts";
-import type { IRNode } from "../src/lib/ir-reader.ts";
+import { renderNode } from "../src/docs/lib/render-node.ts";
+import type { IRNode } from "../src/shared/lib/ir-reader.ts";
 
 describe("renderNode CrossRef", () => {
   const crossref = {

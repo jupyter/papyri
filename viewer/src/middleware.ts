@@ -1,31 +1,33 @@
 import { defineMiddleware } from "astro:middleware";
-import { getAuthDb, SESSION_COOKIE } from "./lib/auth-db.ts";
+import { getAuthDb, SESSION_COOKIE } from "./console/lib/auth-db.ts";
+import routes from "virtual:papyri/routes";
+import { buildRouteTable } from "./shared/lib/route-areas.ts";
 import {
-  ADMIN_ONLY_PREFIXES,
-  ADMIN_ROLE_PREFIXES,
-  AUTH_REQUIRED_PREFIXES,
-  PUBLIC_PREFIXES,
-  matchesAny,
-} from "./lib/route-access.ts";
-import { crossOriginWriteBlocked, decideRole, docsCacheControl, roleConfig } from "./lib/role.ts";
+  crossOriginWriteBlocked,
+  decideRole,
+  docsCacheControl,
+  roleConfig,
+} from "./shared/lib/role.ts";
 
-// First gate for every request; route tiers live in lib/route-access.ts.
-// Admin handlers re-check with requireAdmin()/requireAdminPage() (lib/auth.ts)
-// so authorization does not hinge on this prefix list alone.
+// First gate for every request. A route's owner and access tier come from
+// the folder its file lives in (shared/lib/route-areas.ts). Handlers
+// re-check with requireAdmin()/requireAdminPage()/requireProjectAccess()
+// (console/lib/auth.ts) so authorization does not hinge on this gate alone.
+const routeTable = buildRouteTable(routes);
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
   const cfg = roleConfig();
   const method = context.request.method;
 
-  // Split deployment (lib/role.ts): each process serves only its own routes.
-  const decision = decideRole(cfg, context.url, method, ADMIN_ROLE_PREFIXES);
+  // Split deployment (shared/lib/role.ts): each process serves only its own routes.
+  const decision = decideRole(cfg, context.url, method, routeTable);
   if (decision.kind === "redirect") return context.redirect(decision.to, 302);
   if (decision.kind === "not-found") return new Response("Not found", { status: 404 });
 
   if (cfg.role === "docs") {
     // The docs role is anonymous by construction: it never resolves a session
-    // (lib/auth.ts returns no user), so its responses are the same for every
+    // (console/lib/auth.ts returns no user), so its responses are the same for every
     // visitor and a proxy may cache them.
     const response = await next();
     const cacheable =
@@ -59,16 +61,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
     });
   }
 
-  // Public routes bypass all auth checks.
-  if (matchesAny(PUBLIC_PREFIXES, pathname)) {
-    return next();
-  }
-
-  // Admin-only and signed-in-user routes both require an active, unexpired
-  // session. We validate the token against the auth store (not just its
-  // presence) so a stale, forged, or revoked cookie is rejected.
-  const adminOnly = matchesAny(ADMIN_ONLY_PREFIXES, pathname);
-  if (adminOnly || matchesAny(AUTH_REQUIRED_PREFIXES, pathname)) {
+  // Public routes bypass all auth checks; unmatched paths fall through to
+  // the 404 page.
+  const tier = routeTable.match(pathname)?.tier ?? "public";
+  if (tier !== "public") {
+    // Signed-in and admin routes both require an active, unexpired session.
+    // We validate the token against the auth store (not just its presence)
+    // so a stale, forged, or revoked cookie is rejected.
     const token = context.cookies.get(SESSION_COOKIE)?.value;
     const user = token ? (await getAuthDb()).resolveSession(token) : null;
     const isApi = pathname.startsWith("/api/");
@@ -82,9 +81,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
       }
       return context.redirect("/login");
     }
-    // Admin-only routes additionally require the admin role. A signed-in but
+    // Admin routes additionally require the admin role. A signed-in but
     // non-admin user is forbidden (API) or bounced to the bundle index (page).
-    if (adminOnly && !user.is_admin) {
+    if (tier === "admin" && !user.is_admin) {
       if (isApi) {
         return new Response(JSON.stringify({ error: "Admin privileges required" }), {
           status: 403,
@@ -95,6 +94,6 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
   }
 
-  // Everything else (docs, bundle index, text search, …) is open to guests.
+  // Everything else (docs, bundle index, login, upload, …) is open to guests.
   return next();
 });

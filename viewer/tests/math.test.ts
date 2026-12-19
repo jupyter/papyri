@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { renderMath } from "../src/lib/math.ts";
+import { renderMath } from "../src/docs/lib/math.ts";
 
 describe("renderMath", () => {
   it("renders an inline expression via KaTeX", () => {

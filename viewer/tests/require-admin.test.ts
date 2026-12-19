@@ -1,4 +1,4 @@
-// In-handler admin authorization (lib/auth.ts). These helpers must reject a
+// In-handler admin authorization (console/lib/auth.ts). These helpers must reject a
 // request on their own, without relying on middleware.ts having run.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -12,8 +12,8 @@ process.env.PAPYRI_DEV_SEED = "0";
 delete process.env.PAPYRI_USERNAME;
 delete process.env.PAPYRI_PASSWORD;
 
-const { getAuthDb, SESSION_COOKIE } = await import("../src/lib/auth-db.ts");
-const { requireAdmin, requireAdminPage, requireProjectAccess } = await import("../src/lib/auth.ts");
+const { getAuthDb, SESSION_COOKIE } = await import("../src/console/lib/auth-db.ts");
+const { requireAdmin, requireAdminPage, requireProjectAccess } = await import("../src/console/lib/auth.ts");
 
 function cookies(token?: string): AstroCookies {
   return {

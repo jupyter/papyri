@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isSafeUrl, safeFetch, UnsafeUrlError, MAX_REDIRECTS } from "../src/lib/safe-fetch.ts";
+import { isSafeUrl, safeFetch, UnsafeUrlError, MAX_REDIRECTS } from "../src/console/lib/safe-fetch.ts";
 
 describe("isSafeUrl SSRF guard", () => {
   it("allows external URLs (https://docs.scipy.org/objects.inv)", () => {

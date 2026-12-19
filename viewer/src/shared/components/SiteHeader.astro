@@ -1,0 +1,59 @@
+---
+// Top strip shared by every page. Wordmark on the left links back to the
+// bundle index. Right side holds the display-settings cog (all localStorage
+// prefs) followed by the account avatar menu, or a login link for guests.
+import SettingsMenu from "./SettingsMenu.tsx";
+import UserMenu from "./UserMenu.tsx";
+import { getSessionUser } from "../../console/lib/auth.ts";
+import { isStaticBuild } from "../lib/static.ts";
+import { authDbLocation } from "../../console/lib/auth-db-location.ts";
+import { adminHref, currentRole, docsHref } from "../lib/role.ts";
+
+// A static snapshot has no sessions: never read the session cookie, and drop
+// both the avatar menu and the login link (there is nothing to log in to).
+const user = isStaticBuild() ? null : await getSessionUser(Astro);
+const authenticated = user !== null;
+const showLogin = !isStaticBuild();
+// In a split deployment the docs host is anonymous (it never sees the session
+// cookie), so it cannot tell a signed-in visitor from a guest. It links to
+// the account page on the admin host, which sends guests on to /login.
+const docsRole = currentRole() === "docs";
+const loginHref = docsRole ? adminHref("/settings") : "/login";
+const loginLabel = docsRole ? "Account" : "Login";
+// Admins are the ones who can fix the deployment, so only they see the
+// "auth DB will be wiped on rebuild" banner (also logged at startup).
+const authDbWarning = user?.is_admin ? authDbLocation().warning : null;
+---
+
+<header class="site-header">
+  <a class="site-wordmark" href={docsHref("/")}>
+    <span class="site-wordmark-mark" aria-hidden="true">&para;</span>
+    <span class="site-wordmark-text">papyri</span>
+  </a>
+  <div class="site-header-spacer"></div>
+  <div class="site-header-tools">
+    <slot name="tools" />
+    <SettingsMenu client:load />
+    {
+      authenticated ? (
+        <UserMenu
+          client:load
+          username={user.username}
+          isAdmin={user.is_admin}
+          githubUsername={user.github_username}
+        />
+      ) : showLogin ? (
+        <a href={loginHref} class="site-login-link">
+          {loginLabel}
+        </a>
+      ) : null
+    }
+  </div>
+</header>
+{
+  authDbWarning && (
+    <div class="auth-db-warning" role="alert">
+      <strong>Auth DB is not persistent.</strong> {authDbWarning}
+    </div>
+  )
+}

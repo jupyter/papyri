@@ -1,0 +1,32 @@
+---
+export const prerender = false;
+
+import BundleLayout from "../../../../../../layouts/BundleLayout.astro";
+import NodesPanel from "../../../../../../../shared/components/NodesPanel.tsx";
+import { typeFromSlug } from "../../../../../../../shared/lib/ir-types.ts";
+import { resolveVersion } from "../../../../../../../shared/lib/ir-reader.ts";
+import { getBackends } from "../../../../../../../shared/lib/backends.ts";
+import { linkForBundle } from "../../../../../../../shared/lib/links.ts";
+
+const { pkg, ver, nodetype } = Astro.params;
+if (!pkg || !ver || !nodetype) return new Response(null, { status: 404 });
+
+const typeName = typeFromSlug(nodetype);
+if (!typeName) return new Response(null, { status: 404 });
+
+const { graphDb } = await getBackends();
+const actualVer = await resolveVersion(graphDb, pkg, ver);
+if (!actualVer) return new Response(`Package ${pkg} not found`, { status: 404 });
+---
+
+<BundleLayout
+  pkg={pkg}
+  ver={ver}
+  actualVer={actualVer}
+  title={`${typeName} — ${pkg} ${ver} — Papyri viewer`}
+>
+  <p class="crumb"><a href={linkForBundle(pkg, ver)}>&larr; {pkg} {ver}</a></p>
+  <h1>{typeName}</h1>
+
+  <NodesPanel client:load pkg={pkg} ver={ver} nodetype={nodetype} />
+</BundleLayout>

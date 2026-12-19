@@ -13,7 +13,7 @@ import {
   DEMO_USERNAME,
   DEMO_PASSWORD,
   SESSION_TTL_SECONDS,
-} from "../src/lib/auth-db.ts";
+} from "../src/console/lib/auth-db.ts";
 
 function makeAuth(): AuthDb {
   return new AuthDb(new Database(":memory:"));

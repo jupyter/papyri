@@ -4,8 +4,8 @@ import {
   slugToQualname,
   collectNodes,
   collectImages,
-} from "../src/lib/ir-reader.ts";
-import { linkForRef } from "../src/lib/links.ts";
+} from "../src/shared/lib/ir-reader.ts";
+import { linkForRef } from "../src/shared/lib/links.ts";
 
 describe("qualname <-> slug", () => {
   it("rewrites colons to $ and leaves dotted qualnames alone", () => {

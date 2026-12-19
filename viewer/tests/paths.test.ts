@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { ingestDb, ingestDir, isSafeSegment } from "../src/lib/paths.ts";
+import { ingestDb, ingestDir, isSafeSegment } from "../src/shared/lib/paths.ts";
 
 describe("paths", () => {
   let orig: NodeJS.ProcessEnv;

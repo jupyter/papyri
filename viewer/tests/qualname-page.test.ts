@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { buildQualnamePageView } from "../src/lib/qualname-page.ts";
-import type { IngestedDoc } from "../src/lib/ir-reader.ts";
-import type { RefTuple } from "../src/lib/graph.ts";
+import { buildQualnamePageView } from "../src/docs/lib/qualname-page.ts";
+import type { IngestedDoc } from "../src/shared/lib/ir-reader.ts";
+import type { RefTuple } from "../src/shared/lib/graph.ts";
 
 function makeMinimalDoc(qualname: string = "test.module"): IngestedDoc {
   return {

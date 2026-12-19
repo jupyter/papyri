@@ -1,0 +1,101 @@
+---
+// Admin overview: read-only deployment + storage status at a glance.
+import { getBackends } from "../../../../shared/lib/backends.ts";
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+
+import { requireAdminPage } from "../../../lib/auth.ts";
+
+export const prerender = false;
+
+// Authorize in-page too; see requireAdminPage in console/lib/auth.ts.
+const denied = await requireAdminPage(Astro);
+if (denied) return denied;
+
+const { rawStore, graphDb } = await getBackends();
+const rawEntries = await rawStore.list();
+
+const tableNames = ["nodes", "links", "bundles"] as const;
+const tableStats: Array<{ name: string; rows: number }> = [];
+for (const name of tableNames) {
+  const row = await graphDb.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${name}`);
+  tableStats.push({ name, rows: row?.n ?? 0 });
+}
+---
+
+<AdminLayout title="Admin — Papyri" active="overview">
+  <section class="admin-section">
+    <h2>Deployment <span class="admin-debug-tag">debug</span></h2>
+    <table class="admin-stats-table admin-deploy-table">
+      <tbody>
+        <tr>
+          <td>PAPYRI_SITE</td>
+          <td><code>{Astro.site?.href ?? <em class="admin-unset">(not set)</em>}</code></td>
+        </tr>
+        <tr>
+          <td>Request origin</td>
+          <td><code>{Astro.url.origin}</code></td>
+        </tr>
+        <tr>
+          <td>Adapter</td>
+          <td><code>{import.meta.env.PAPYRI_BUILD_ADAPTER}</code></td>
+        </tr>
+        <tr>
+          <td>Build commit</td>
+          <td>
+            <code class="admin-commit">{import.meta.env.PAPYRI_BUILD_COMMIT}</code>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="admin-section">
+    <h2>Graph database</h2>
+    <table class="admin-stats-table">
+      <thead>
+        <tr>
+          <th>Table</th>
+          <th>Rows</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          tableStats.map((t) => (
+            <tr>
+              <td>
+                <code>{t.name}</code>
+              </td>
+              <td>{t.rows.toLocaleString()}</td>
+            </tr>
+          ))
+        }
+        <tr class="admin-stats-total">
+          <td>
+            <strong>{tableStats.length} table{tableStats.length !== 1 ? "s" : ""}</strong>
+          </td>
+          <td>
+            <strong>
+              {tableStats.reduce((sum, t) => sum + t.rows, 0).toLocaleString()} total
+            </strong>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="admin-section">
+    <h2>Raw archive</h2>
+    {
+      rawEntries.length === 0 ? (
+        <p class="admin-empty">
+          No bundles in the raw archive yet. Upload a bundle with <code>papyri upload</code> first.
+        </p>
+      ) : (
+        <p class="admin-archive-count">
+          {rawEntries.length} bundle{rawEntries.length !== 1 ? "s" : ""} archived. Manage them from
+          the <a href="/admin/maintenance">Maintenance</a> tab.
+        </p>
+      )
+    }
+  </section>
+</AdminLayout>

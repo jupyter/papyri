@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { SqliteGraphDb } from "papyri-ingest";
-import { resolveRef, getBackrefs } from "../src/lib/graph.ts";
+import { resolveRef, getBackrefs } from "../src/shared/lib/graph.ts";
 
 function seedDb(path: string) {
   const db = new Database(path);

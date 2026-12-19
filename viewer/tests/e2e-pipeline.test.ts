@@ -58,8 +58,8 @@ import {
   type TypedNode,
   type Key,
 } from "papyri-ingest";
-import { renderNode } from "../src/lib/render-node.ts";
-import type { IRNode } from "../src/lib/ir-reader.ts";
+import { renderNode } from "../src/docs/lib/render-node.ts";
+import type { IRNode } from "../src/shared/lib/ir-reader.ts";
 
 const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "papyri-0.0.10.papyri");
 
@@ -69,10 +69,10 @@ const PKG = "papyri";
 const VER = "0.0.10";
 const QA = "papyri.examples:example1";
 
-let loadModule: typeof import("../src/lib/ir-reader.ts").loadModule;
+let loadModule: typeof import("../src/shared/lib/ir-reader.ts").loadModule;
 
 beforeAll(async () => {
-  ({ loadModule } = await import("../src/lib/ir-reader.ts"));
+  ({ loadModule } = await import("../src/shared/lib/ir-reader.ts"));
 });
 
 describe("end-to-end gen→pack→ingest→render pipeline", () => {

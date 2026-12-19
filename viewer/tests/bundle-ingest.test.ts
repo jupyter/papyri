@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isSafeSegment } from "../src/lib/paths.ts";
+import { isSafeSegment } from "../src/shared/lib/paths.ts";
 
 describe("isSafeSegment", () => {
   it("accepts plain package names", () => {

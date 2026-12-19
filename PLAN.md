@@ -924,6 +924,13 @@ CI use the token path and pay their own compute.
   `/nodes` returns escaped values only; `/ir-stats` is counts. Remaining:
   `…/<ver>/validate` and `backref-validate` stay admin-owned until the
   per-version ingest report replaces them.
+  Viewer layout (Em, 2026-12-18: folders only, one build): `viewer/src/` is
+  split into `shared/`, `docs/`, `local/` and `console/{public,maintainer,
+  admin}/`; a route's host and access tier come from its folder
+  (`shared/lib/route-areas.ts`), replacing the prefix lists. Known
+  crossings to remove: `validate` / `backref-validate` (console) still use
+  `docs/` layout and xref code, and `shared/components/SiteHeader` imports
+  `console/lib/auth` for the user menu.
 - **Maintainer pages, next steps** (after `/my-projects`, see done log):
   - Project owners who can add/remove members without an admin: not for
     now (Em, 2026-12-18); admins assign maintainers by hand.

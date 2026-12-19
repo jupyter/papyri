@@ -1,0 +1,265 @@
+---
+// Sidebar for bundle pages. Identity block at the top, then Docs / Tutorials
+// / Examples / API sections. Docs/Tutorials/Examples are driven by the
+// view-model in `nav.ts`; API is the per-bundle search island + the compact
+// qualname list.
+import BundleSearch from "./BundleSearch.tsx";
+import { isStaticBuild } from "../../shared/lib/static.ts";
+import { textSearchEnabled } from "../../shared/lib/role.ts";
+import BundleSidebarTocItem from "./BundleSidebarTocItem.astro";
+import DocSwitcher, { type VersionEntry } from "./DocSwitcher.tsx";
+import {
+  linkForBundle,
+  linkForDoc,
+  linkForImages,
+  linkForNodeType,
+  linkForNodes,
+  linkForQualname,
+  linkForTextSearch,
+} from "../../shared/lib/links.ts";
+import {
+  qualnameAncestors,
+  qualnameDepth,
+  qualnameLabel,
+  qualnameParent,
+} from "../../shared/lib/qualname.ts";
+import type { BundleNav, NavEntry, TocItem } from "../lib/nav.ts";
+
+interface Props {
+  nav: BundleNav;
+  activeQualname?: string;
+  activeDocPath?: string;
+  activeExamplePath?: string;
+  switcherVersions?: VersionEntry[];
+  switcherCurrent?: string;
+  switcherHrefs?: Record<string, string>;
+}
+
+const {
+  nav,
+  activeQualname,
+  activeDocPath,
+  activeExamplePath,
+  switcherVersions,
+  switcherCurrent,
+  switcherHrefs,
+} = Astro.props;
+const bundleHref = linkForBundle(nav.pkg, nav.version);
+const summary = typeof nav.meta.summary === "string" ? nav.meta.summary : null;
+
+// Flat tree for the API section. Always shows depth-1 entries; for any
+// ancestor of the active qualname, expands to show its direct children
+// (siblings of the active node and the branches of each ancestor). Class
+// members are included via the `:` separator.
+interface ApiTreeItem {
+  qualname: string;
+  label: string;
+  depth: number;
+  isActive: boolean;
+  isAncestor: boolean;
+}
+
+function buildApiTreeItems(qualnames: string[], active: string | undefined): ApiTreeItem[] {
+  const activePath = new Set<string>(active ? qualnameAncestors(active) : []);
+  const items: ApiTreeItem[] = [];
+  for (const qa of [...qualnames].sort()) {
+    const parent = qualnameParent(qa);
+    // Show roots (no parent) and direct children of any node on the active
+    // path — that gives ancestors, their siblings at each level, the active
+    // node, and the active node's direct children.
+    const show = parent === null || activePath.has(parent);
+    if (!show) continue;
+    items.push({
+      qualname: qa,
+      label: qualnameLabel(qa),
+      depth: qualnameDepth(qa),
+      isActive: qa === active,
+      isAncestor: activePath.has(qa) && qa !== active,
+    });
+  }
+  return items;
+}
+
+const apiTreeItems = buildApiTreeItems(nav.qualnames, activeQualname);
+
+// The toc comes from meta/toc.cbor. When it's empty we still show the flat
+// `docs` list below so the section isn't an awkward empty stub.
+const hasToc = nav.toc.length > 0;
+
+function labelForEntry(e: NavEntry): string {
+  return e.name;
+}
+
+function isDocActive(path: string): boolean {
+  return activeDocPath === path;
+}
+
+function isExampleActive(path: string): boolean {
+  return activeExamplePath === path;
+}
+
+// Resolve the active doc to an href so the toc walker can compare against
+// the same href strings it renders into links.
+const activeTocHref = activeDocPath ? linkForDoc(nav.pkg, nav.version, activeDocPath) : null;
+
+// Collect every TocItem href on the path from the root down to the active
+// item. Each ancestor on that path needs its children expanded so the
+// active entry stays visible no matter how deep it sits.
+function collectExpandedHrefs(items: TocItem[], target: string | null): Set<string> {
+  const expanded = new Set<string>();
+  if (!target) return expanded;
+  function walk(item: TocItem): boolean {
+    let onPath = item.href === target;
+    for (const child of item.children) {
+      if (walk(child)) onPath = true;
+    }
+    if (onPath && item.href !== null) expanded.add(item.href);
+    return onPath;
+  }
+  for (const item of items) walk(item);
+  return expanded;
+}
+
+const expandedTocHrefs = collectExpandedHrefs(nav.toc, activeTocHref);
+---
+
+<aside class="bundle-sidebar" aria-label="Bundle navigation">
+  <a class="bundle-identity" href={bundleHref}>
+    {
+      nav.logoDataUrl ? (
+        <img class="bundle-logo" src={nav.logoDataUrl} alt={`${nav.pkg} logo`} />
+      ) : (
+        <span class="bundle-logo bundle-logo-empty" aria-hidden="true">
+          {nav.pkg.slice(0, 2).toUpperCase()}
+        </span>
+      )
+    }
+    <span class="bundle-identity-text">
+      <span class="bundle-identity-pkg">{nav.pkg}</span>
+      <span class="bundle-identity-version">{nav.version}</span>
+    </span>
+  </a>
+
+  {
+    switcherVersions && switcherCurrent && switcherHrefs && (
+      <DocSwitcher
+        client:load
+        versions={switcherVersions}
+        current={switcherCurrent}
+        hrefs={switcherHrefs}
+      />
+    )
+  }
+
+  {summary ? <p class="bundle-summary">{summary}</p> : null}
+
+  {
+    hasToc || nav.docs.length > 0 ? (
+      <nav class="sidebar-section">
+        <h3 class="sidebar-heading">
+          {nav.docsIndexHref ? <a href={nav.docsIndexHref}>Docs</a> : "Docs"}
+        </h3>
+        {hasToc ? (
+          <ul class="sidebar-list sidebar-toc">
+            {nav.toc.map((item) => (
+              <BundleSidebarTocItem
+                item={item}
+                activeHref={activeTocHref}
+                expandedHrefs={expandedTocHrefs}
+              />
+            ))}
+          </ul>
+        ) : (
+          <ul class="sidebar-list sidebar-flat">
+            {nav.docs.map((e) => (
+              <li class={isDocActive(e.name) ? "is-active" : undefined}>
+                <a href={e.href}>{labelForEntry(e)}</a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </nav>
+    ) : null
+  }
+
+  {
+    nav.tutorials.length > 0 ? (
+      <nav class="sidebar-section">
+        <h3 class="sidebar-heading">Tutorials</h3>
+        <ul class="sidebar-list sidebar-flat">
+          {nav.tutorials.map((e) => (
+            <li class={isDocActive(e.name) ? "is-active" : undefined}>
+              <a href={e.href}>{labelForEntry(e)}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    ) : null
+  }
+
+  {
+    nav.examples.length > 0 ? (
+      <nav class="sidebar-section">
+        <h3 class="sidebar-heading">Examples</h3>
+        <ul class="sidebar-list sidebar-flat">
+          {nav.examples.map((e) => (
+            <li class={isExampleActive(e.name) ? "is-active" : undefined}>
+              <a href={e.href}>{labelForEntry(e)}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    ) : null
+  }
+
+  <nav class="sidebar-section">
+    <h3 class="sidebar-heading">Browse</h3>
+    <ul class="sidebar-list sidebar-flat">
+      {
+        /* Text search and the node browser are live queries served by
+           islands; a snapshot omits them (see shared/lib/static.ts). A split
+           deployment serves no text search (see shared/lib/role.ts). */
+        !isStaticBuild() && textSearchEnabled() && (
+          <li>
+            <a href={linkForTextSearch(nav.pkg, nav.version)}>Text search</a>
+          </li>
+        )
+      }
+      <li><a href={linkForImages(nav.pkg, nav.version)}>Images</a></li>
+      {
+        !isStaticBuild() && (
+          <>
+            <li>
+              <a href={linkForNodeType(nav.pkg, nav.version, "math")}>Math</a>
+            </li>
+            <li>
+              <a href={linkForNodeType(nav.pkg, nav.version, "code")}>Code</a>
+            </li>
+            <li>
+              <a href={linkForNodes(nav.pkg, nav.version)}>All nodes</a>
+            </li>
+          </>
+        )
+      }
+    </ul>
+  </nav>
+
+  <nav class="sidebar-section sidebar-api">
+    <h3 class="sidebar-heading">API</h3>
+    {!isStaticBuild() && <BundleSearch client:load pkg={nav.pkg} ver={nav.version} />}
+    <ul class="sidebar-list sidebar-qualnames">
+      {
+        apiTreeItems.map((item) => (
+          <li
+            class={item.isActive ? "is-active" : item.isAncestor ? "is-ancestor" : undefined}
+            style={item.depth > 1 ? `--tree-depth: ${item.depth}` : undefined}
+          >
+            <a href={linkForQualname(nav.pkg, nav.version, item.qualname)} title={item.qualname}>
+              {item.label}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </nav>
+</aside>

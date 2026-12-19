@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FsBlobStore } from "papyri-ingest";
-import { equivalentLatestHref } from "../src/lib/version-utils.ts";
+import { equivalentLatestHref } from "../src/shared/lib/version-utils.ts";
 
 describe("equivalentLatestHref", () => {
   let dir: string;

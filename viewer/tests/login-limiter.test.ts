@@ -1,6 +1,6 @@
-// In-memory password-login throttle (lib/login-limiter.ts).
+// In-memory password-login throttle (console/lib/login-limiter.ts).
 import { describe, it, expect } from "vitest";
-import { LoginLimiter } from "../src/lib/login-limiter.ts";
+import { LoginLimiter } from "../src/console/lib/login-limiter.ts";
 
 function clock(start = 0) {
   const c = { t: start, now: () => c.t };

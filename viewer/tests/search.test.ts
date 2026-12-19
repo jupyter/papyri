@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { filterQualnames } from "../src/lib/search.ts";
+import { filterQualnames } from "../src/docs/lib/search.ts";
 
 describe("filterQualnames", () => {
   const QNs = [

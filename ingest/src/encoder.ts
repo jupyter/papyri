@@ -1,7 +1,7 @@
 /**
  * CBOR codec for the papyri IR.
  *
- * Decoding mirrors viewer/src/lib/ir-reader.ts but adds:
+ * Decoding mirrors viewer/src/shared/lib/ir-reader.ts but adds:
  *  - local_refs field for IngestedDoc (tag 4010) and GeneratedDoc (tag 4011)
  *  - encode() to re-serialise a decoded IR tree back to CBOR bytes
  *  - generatedDocToIngested() to convert tag-4011 → tag-4010
@@ -38,7 +38,7 @@ export type IRNode = TypedNode | UnknownNode;
 // Source of truth: papyri/crosslink.py (IngestedDoc), papyri/gen.py
 // (GeneratedDoc), papyri/nodes.py (everything else).
 //
-// Compared to viewer/src/lib/ir-reader.ts, this table adds:
+// Compared to viewer/src/shared/lib/ir-reader.ts, this table adds:
 //   - local_refs (index 12) on IngestedDoc (4010)
 //   - local_refs (index 11) on GeneratedDoc (4011)
 // ---------------------------------------------------------------------------

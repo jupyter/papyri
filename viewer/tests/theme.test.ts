@@ -4,7 +4,7 @@ import {
   nextTheme,
   parseTheme,
   type ThemeTarget,
-} from "../src/lib/theme.ts";
+} from "../src/shared/lib/theme.ts";
 
 // Stub element that records calls. Not a full DOM — we're testing the
 // pure applyTheme helper, not the island's React lifecycle.

@@ -1,0 +1,238 @@
+---
+// Maintainer overview: every project the signed-in user may publish (an
+// admin sees all projects), with the versions on the server, the members, and
+// the trusted publishers. A member may delete one of their project's versions
+// here (`POST /api/delete-bundle`) or unlist it (`POST /api/bundle-visibility`);
+// both re-check membership.
+//
+// The middleware already redirects guests (route is in the signed-in tier);
+// this resolves the user and fails safe if the session vanished mid-request.
+import BaseLayout from "../../../shared/layouts/BaseLayout.astro";
+import ProjectVersionsPanel from "../../components/ProjectVersionsPanel.tsx";
+import { getSessionUser } from "../../lib/auth.ts";
+import { getAuthDb, type UploadActor } from "../../lib/auth-db.ts";
+import { getBackends } from "../../../shared/lib/backends.ts";
+import { compareVersionsDesc } from "../../../shared/lib/ir-reader.ts";
+import { classifyVersionString } from "../../../shared/lib/version-utils.ts";
+import { linkForBundle } from "../../../shared/lib/links.ts";
+import { docsHref } from "../../../shared/lib/role.ts";
+import "../../styles/admin.css";
+
+export const prerender = false;
+
+const user = await getSessionUser(Astro);
+if (!user) {
+  return Astro.redirect("/login");
+}
+
+const auth = await getAuthDb();
+const projects = user.is_admin
+  ? auth.listProjects()
+  : auth
+      .listUserProjects(user.id)
+      .map((name) => auth.getProjectByName(name))
+      .filter((p) => p !== null);
+const publishers = auth.listOidcPublishers();
+
+/** Short text for who uploaded, plus a link to the GitHub run when known. */
+function describeActor(a: UploadActor): { text: string; href: string | null } {
+  switch (a.kind) {
+    case "global":
+      return { text: "deployment upload token", href: null };
+    case "open":
+      return { text: "open local upload", href: null };
+    case "user":
+      return {
+        text: a.tokenName ? `${a.username} (token "${a.tokenName}")` : a.username,
+        href: null,
+      };
+    case "oidc": {
+      const ref = a.gitRef?.replace(/^refs\/(heads|tags)\//, "") ?? null;
+      const sha = a.sha ? a.sha.slice(0, 7) : null;
+      const where = [ref, sha].filter(Boolean).join(" @ ");
+      return {
+        text: `GitHub Actions ${a.repository}${where ? ` (${where})` : ""}`,
+        // The repository was validated when the publisher was registered and
+        // matched the verified token; the run id must be numeric to link.
+        href:
+          a.runId && /^\d+$/.test(a.runId)
+            ? `https://github.com/${a.repository}/actions/runs/${a.runId}`
+            : null,
+      };
+    }
+  }
+}
+
+function formatTime(epoch: number): string {
+  return new Date(epoch * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+}
+
+const { rawStore, graphDb } = await getBackends();
+const ingested = await graphDb.all<{
+  module: string;
+  version: string;
+  bundle_size_bytes: number;
+  ingested_at: number;
+  visibility: string | null;
+}>(
+  "SELECT b.module, b.version, b.bundle_size_bytes, b.ingested_at, s.visibility FROM bundles b" +
+    " LEFT JOIN version_settings s ON s.module = b.module AND s.version = b.version"
+);
+const archived = await rawStore.list();
+
+const names = new Set(projects.map((p) => p.name));
+interface Version {
+  ver: string;
+  ingested: boolean;
+  archived: boolean;
+  sizeBytes: number | null;
+  ingestedAt: number | null;
+  unlisted: boolean;
+  latest: boolean;
+  href: string;
+}
+const versionsByProject = new Map<string, Map<string, Version>>();
+function slot(pkg: string, ver: string): Version {
+  let m = versionsByProject.get(pkg);
+  if (!m) versionsByProject.set(pkg, (m = new Map()));
+  let v = m.get(ver);
+  if (!v) {
+    v = {
+      ver,
+      ingested: false,
+      archived: false,
+      sizeBytes: null,
+      ingestedAt: null,
+      unlisted: false,
+      latest: false,
+      href: docsHref(linkForBundle(pkg, ver)),
+    };
+    m.set(ver, v);
+  }
+  return v;
+}
+for (const r of ingested) {
+  if (!names.has(r.module)) continue;
+  const v = slot(r.module, r.version);
+  v.ingested = true;
+  v.sizeBytes = r.bundle_size_bytes;
+  v.ingestedAt = r.ingested_at;
+  v.unlisted = r.visibility === "unlisted";
+}
+for (const r of archived) {
+  if (names.has(r.pkg)) slot(r.pkg, r.ver).archived = true;
+}
+
+const rows = projects.map((p) => {
+  const versions = [...(versionsByProject.get(p.name)?.values() ?? [])].sort((a, b) =>
+    compareVersionsDesc(a.ver, b.ver)
+  );
+  // Same rule as the docs' version banner: the newest plain release among
+  // the listed (ingested, not unlisted) versions, else the newest listed one.
+  const live = versions.filter((v) => v.ingested && !v.unlisted);
+  const latest = live.find((v) => classifyVersionString(v.ver) === "release") ?? live[0];
+  if (latest) latest.latest = true;
+  const uploads = auth.listUploadEvents(p.name, 20).map((e) => ({
+    id: e.id,
+    version: e.version,
+    at: formatTime(e.at),
+    ok: e.ok,
+    error: e.error,
+    ...describeActor(e.actor),
+  }));
+  return {
+    name: p.name,
+    versions,
+    uploads,
+    members: auth.listMembers(p.id).map((m) => m.username),
+    publishers: publishers
+      .filter((pub) => pub.project_id === p.id)
+      .map((pub) => ({ id: pub.id, repository: pub.repository, workflowRef: pub.workflow_ref })),
+  };
+});
+---
+
+<BaseLayout title="My projects — Papyri">
+  <div class="admin-page">
+    <h1>My projects</h1>
+    <p class="admin-empty">
+      {
+        user.is_admin
+          ? "As an admin you see every project."
+          : "Projects you are a member of. Membership is granted by an admin."
+      }
+      Upload tokens and trusted publishers are managed in <a href="/settings">settings</a>.
+    </p>
+    {
+      rows.length === 0 && (
+        <p class="admin-empty">You are not a member of any project yet. Ask an admin to add you.</p>
+      )
+    }
+    {
+      rows.map((p) => (
+        <section class="admin-section">
+          <h2>
+            <code>{p.name}</code>
+          </h2>
+          <p>
+            Members:{" "}
+            {p.members.length === 0 ? <span class="admin-empty">none</span> : p.members.join(", ")}
+          </p>
+          <p>
+            Trusted publishers:{" "}
+            {p.publishers.length === 0 ? (
+              <span class="admin-empty">none</span>
+            ) : (
+              p.publishers.map((pub, i) => (
+                <>
+                  {i > 0 && ", "}
+                  <code>
+                    {pub.repository} {pub.workflowRef}
+                  </code>
+                </>
+              ))
+            )}
+          </p>
+          <ProjectVersionsPanel client:load project={p.name} initial={p.versions} />
+          <details>
+            <summary>Recent uploads ({p.uploads.length})</summary>
+            {p.uploads.length === 0 ? (
+              <p class="admin-empty">No uploads recorded yet.</p>
+            ) : (
+              <table class="admin-stats-table">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>Version</th>
+                    <th>By</th>
+                    <th>Result</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {p.uploads.map((u) => (
+                    <tr>
+                      <td>{u.at}</td>
+                      <td>
+                        <code>{u.version}</code>
+                      </td>
+                      <td>
+                        {u.href ? (
+                          <a href={u.href} rel="noopener noreferrer">
+                            {u.text}
+                          </a>
+                        ) : (
+                          u.text
+                        )}
+                      </td>
+                      <td title={u.error ?? undefined}>{u.ok ? "ok" : "failed"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </details>
+        </section>
+      ))
+    }
+  </div>
+</BaseLayout>

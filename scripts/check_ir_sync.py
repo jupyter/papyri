@@ -11,7 +11,7 @@ regenerates them, so they need an explicit check:
                           mis-ordered here misreads the packed ``.papyri``
                           artifact. A trailing miss silently drops a field; a
                           middle miss shifts every field after it.
-  viewer/src/lib/ir-types.ts  ``IR_TYPE_NAMES`` — every IR node name in
+  viewer/src/shared/lib/ir-types.ts  ``IR_TYPE_NAMES`` — every IR node name in
                           CBOR-tag order (drives slug<->type and the node
                           browser).
 

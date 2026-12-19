@@ -1,0 +1,19 @@
+---
+import { requireAdminPage } from "../../../lib/auth.ts";
+
+export const prerender = false;
+
+// Authorize in-page too; see requireAdminPage in console/lib/auth.ts.
+const denied = await requireAdminPage(Astro);
+if (denied) return denied;
+
+import BaseLayout from "../../../../shared/layouts/BaseLayout.astro";
+import NodesPanel from "../../../../shared/components/NodesPanel.tsx";
+---
+
+<BaseLayout title="All nodes — Papyri viewer">
+  <p class="crumb"><a href="/">&larr; All bundles</a></p>
+  <h1>All nodes (across bundles)</h1>
+
+  <NodesPanel client:load />
+</BaseLayout>

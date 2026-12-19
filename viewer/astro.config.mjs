@@ -2,6 +2,7 @@ import { execSync } from "node:child_process";
 import { defineConfig } from "astro/config";
 import react from "@astrojs/react";
 import node from "@astrojs/node";
+import folderRoutes from "./src/shared/lib/folder-routes.ts";
 
 // Bake the git commit hash at build time so the admin panel can display it.
 // Falls back to PAPYRI_COMMIT env var (useful when git is unavailable in CI),
@@ -23,7 +24,7 @@ const PAPYRI_SITE = process.env.PAPYRI_SITE;
 
 // PAPYRI_STATIC=1 switches the build from the long-running SSR server to a
 // static snapshot: Astro prerenders every public route (URLs enumerated by
-// `src/lib/static-paths.ts`) into `dist/client/`, which is the deployable
+// `src/docs/lib/static-paths.ts`) into `dist/client/`, which is the deployable
 // directory. Routes that need a live server keep `export const prerender =
 // false` and land in `dist/server/`, absent from the snapshot.
 const PAPYRI_STATIC = process.env.PAPYRI_STATIC === "1";
@@ -39,9 +40,10 @@ const buildDefine = {
 export default defineConfig({
   output: PAPYRI_STATIC ? "static" : "server",
   adapter: node({ mode: "standalone" }),
-  integrations: [react()],
+  // Routes live in per-area folders, not src/pages (see src/shared/lib/route-areas.ts).
+  integrations: [react(), folderRoutes()],
   // Sessions are cookie-backed, and the Node adapter wires a default driver.
-  // A snapshot has no sessions (see lib/static.ts), and leaving them on makes
+  // A snapshot has no sessions (see shared/lib/static.ts), and leaving them on makes
   // the session runtime read request headers on every prerendered page, which
   // Astro warns about once per page.
   ...(PAPYRI_STATIC ? { session: false } : {}),

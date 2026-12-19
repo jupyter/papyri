@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FsBlobStore, type GraphDb } from "papyri-ingest";
-import { isTutorial, listDocs, listExamples, loadBundleNav } from "../src/lib/nav.ts";
+import { isTutorial, listDocs, listExamples, loadBundleNav } from "../src/docs/lib/nav.ts";
 
 /** Backends whose graph DB reports `gen.value` as every bundle's ingest generation. */
 function backendsAt(dir: string, gen: { value: number | null }) {

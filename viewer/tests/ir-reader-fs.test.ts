@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { FsBlobStore, SqliteGraphDb } from "papyri-ingest";
-import { listBundlesFromDb, listModules } from "../src/lib/ir-reader.ts";
+import { listBundlesFromDb, listModules } from "../src/shared/lib/ir-reader.ts";
 
 function seedBundlesDb(path: string) {
   const db = new Database(path);

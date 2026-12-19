@@ -36,9 +36,9 @@ const bytesFull = enc.encode(
 const bytesBar = enc.encode(mkDoc("pkg:bar"));
 const bytesUnknown = enc.encode(mkDoc("pkg:qux", { arbitrary: [tg(9999, ["mystery"])] }));
 
-let loadModule: typeof import("../src/lib/ir-reader.ts").loadModule;
+let loadModule: typeof import("../src/shared/lib/ir-reader.ts").loadModule;
 beforeAll(async () => {
-  ({ loadModule } = await import("../src/lib/ir-reader.ts"));
+  ({ loadModule } = await import("../src/shared/lib/ir-reader.ts"));
 });
 
 describe("loadModule (CBOR roundtrip)", () => {

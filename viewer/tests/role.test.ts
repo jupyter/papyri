@@ -1,5 +1,6 @@
 // Routing between the docs and admin processes of a split deployment.
 import { describe, it, expect, afterEach } from "vitest";
+import path from "node:path";
 import {
   crossOriginWriteBlocked,
   decideRole,
@@ -8,8 +9,12 @@ import {
   routeOwner,
   siteOrigin,
   type RoleConfig,
-} from "../src/lib/role.ts";
-import { ADMIN_ROLE_PREFIXES, matchesPrefix } from "../src/lib/route-access.ts";
+} from "../src/shared/lib/role.ts";
+import { matchesPrefix } from "../src/shared/lib/role.ts";
+import { buildRouteTable } from "../src/shared/lib/route-areas.ts";
+import { collectRoutes } from "../src/shared/lib/folder-routes.ts";
+
+const routes = buildRouteTable(collectRoutes(path.resolve(import.meta.dirname, "..", "src")));
 
 const DOCS = "https://papyri.dev";
 const ADMIN = "https://admin.papyri.dev";
@@ -17,9 +22,9 @@ const docs: RoleConfig = { role: "docs", docsOrigin: DOCS, adminOrigin: ADMIN };
 const admin: RoleConfig = { role: "admin", docsOrigin: DOCS, adminOrigin: ADMIN };
 const all: RoleConfig = { role: "all", docsOrigin: null, adminOrigin: null };
 
-const owner = (p: string) => routeOwner(p, ADMIN_ROLE_PREFIXES);
+const owner = (p: string) => routeOwner(p, routes);
 const decide = (cfg: RoleConfig, path: string, method = "GET") =>
-  decideRole(cfg, new URL(path, "http://internal:4321"), method, ADMIN_ROLE_PREFIXES);
+  decideRole(cfg, new URL(path, "http://internal:4321"), method, routes);
 
 describe("parseRoleConfig", () => {
   it("defaults to a single process serving everything", () => {
@@ -93,6 +98,7 @@ describe("routeOwner", () => {
     "/api/search.json",
     "/api/numpy/2.0/raw.json",
     "/api/bundlesxyz",
+    "/admin-nonexistent",
     // Pages that render bundle content never live on the admin host.
     "/project/numpy/2.0/nodes/",
     "/project/numpy/2.0/nodes/Math/",
@@ -218,6 +224,31 @@ describe("siteOrigin", () => {
     delete process.env.PAPYRI_SITE;
     resetRoleConfig();
     expect(siteOrigin()).toBeNull();
+  });
+});
+
+describe("route tiers", () => {
+  const tier = (p: string) => routes.match(p)?.tier;
+  it.each(["/login", "/api/auth/login", "/api/bundle", "/api/oidc/audience", "/project/numpy/2.0/"])(
+    "%s is public",
+    (p) => expect(tier(p)).toBe("public")
+  );
+  it.each([
+    "/settings",
+    "/my-projects",
+    "/my-projects/numpy/2.0",
+    "/api/account/tokens",
+    "/api/oidc/publishers",
+    "/api/delete-bundle",
+    "/api/bundle-visibility",
+  ])("%s needs a session", (p) => expect(tier(p)).toBe("signed-in"));
+  it.each(["/admin", "/admin/users", "/nodes/", "/nodes/math/", "/ir-stats/", "/api/users", "/api/projects/members"])(
+    "%s needs an admin",
+    (p) => expect(tier(p)).toBe("admin")
+  );
+  it("prefers a static segment over a rest parameter", () => {
+    expect(routes.match("/project/numpy/2.0/validate")?.file).toMatch(/validate\.astro$/);
+    expect(routes.match("/project/numpy/2.0/numpy.validate")?.file).toMatch(/\[\.\.\.slug\]\.astro$/);
   });
 });
 

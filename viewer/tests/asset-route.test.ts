@@ -3,7 +3,7 @@
 // not conveniences. Both reject before the blob store is touched, which is
 // what makes them testable without a backend.
 import { describe, it, expect } from "vitest";
-import { GET } from "../src/pages/assets/project/[pkg]/[ver]/[...asset].ts";
+import { GET } from "../src/docs/routes/assets/project/[pkg]/[ver]/[...asset].ts";
 
 type Params = Record<string, string | undefined>;
 

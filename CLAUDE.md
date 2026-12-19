@@ -56,7 +56,7 @@ latency on it was far too high.
   serve`). When building the viewer, think about what the hosted service will
   need. `PAPYRI_STATIC=1 pnpm build:static` renders the
   whole ingested store to static HTML instead — the same templates, with URLs
-  enumerated by `src/lib/static-paths.ts`; see `viewer/PLAN.md`.
+  enumerated by `src/docs/lib/static-paths.ts`; see `viewer/PLAN.md`.
 - There is no Python-side rendering. Do not add any.
 
 ## Audience
@@ -217,61 +217,40 @@ ingest/                   TypeScript papyri-ingest package
   migrations/             SQL schema applied to the SQLite graph DB
 
 viewer/                   TypeScript Astro web renderer
-  src/
-    lib/
-      ir-reader.ts        Decode blobs → typed IR (shock absorber for IR changes)
-      ir-types.ts         TypeScript types mirroring IR node shapes
-      ir-schema.ts        Auto-generated IR field/type schema (drives IR-stats panel)
-      backends.ts         getBackends() — builds BlobStore+GraphDb per adapter
-      graph.ts            Graph queries (getBackrefs, getForwardRefs, …)
-      bundle-walk.ts      Shared bundle traversal (walkBundle/walkAllBundles)
-      nav.ts              Navigation / TOC helpers
-      qualname-page.ts    Qualname page view model
-      qualname.ts         Qualname parsing/normalization
-      doc-page.ts         Narrative doc page view model
-      image-index.ts      Image index builder
-      xref.ts             Cross-reference resolver
-      render-node.ts      IR node → HTML string helpers
-      highlight.ts        Shiki syntax highlighting
-      math.ts             KaTeX math rendering
-      search.ts           Per-bundle search index
-      paths.ts            Path discovery, env overrides
-      links.ts            Link helpers
-      slugs.ts            URL slug utilities
-      auth.ts             Auth helpers
-      github-oidc.ts      GitHub Actions OIDC token verification (trusted publishing)
-      api-utils.ts        API response helpers
-      version-utils.ts    PEP 440 version comparison
-      theme.ts            Theme detection
-      visibility.ts       Visibility toggle state
-      role.ts             Split deployment: docs/admin process roles, route ownership
-      signature.ts        Signature rendering helpers
-    components/           Astro + React islands
-    pages/                Routes (Astro file-based routing)
-      index.astro         Bundle list (home page)
-      [pkg]/[ver]/        Per-bundle routes
-        index.astro       Bundle overview
-        [...slug].astro   Qualname pages
-        docs/[...doc].astro  Narrative doc pages
-        examples/[...ex].astro  Example pages
-        images/           Image index
-        nodes/            Node browser
-        text-search/      Full-text search
-      api/                API endpoints
-        bundle.ts         PUT /api/bundle — ingest endpoint
-        reingest.ts       POST /api/reingest — replay raw archive
-        bundles.json.ts   GET /api/bundles.json — bundle list
-        inventory.ts      Intersphinx inventory register/list (external links)
-        nodes.json.ts, ir-stats.json.ts, search.json.ts, text-search.json.ts
-        [pkg]/[ver]/{nodes,raw,text-search}.json.ts  Per-bundle data endpoints
-        auth/login.ts, auth/logout.ts  Session login/logout
-        oidc/audience.ts, oidc/publishers.ts  GitHub OIDC trusted publishing
-        clear.ts, clear-raw.ts, health.json.ts, stats.ts
-      admin/              Admin panel (auth-gated)
-      login.astro         Login page
-    layouts/              BaseLayout, BundleLayout
-    styles/               global.css, ir-nodes.css
-    middleware.ts         Auth session middleware
+  src/                    Split by who serves the code (no src/pages/):
+    shared/               Used by both processes. Never renders IR to HTML
+      lib/                ir-reader (IR decode, the shock absorber), ir-types,
+                          backends, graph, bundle-walk, links, paths, slugs,
+                          qualname, version-utils, role (docs/admin process
+                          split), route-areas + folder-routes (routing below),
+                          api-utils, static, theme, visibility
+      components/         Head, SiteHeader, SiteFooter, UserMenu, SettingsMenu,
+                          NodesPanel
+      layouts/, styles/   BaseLayout; global.css, ir-nodes.css
+      routes/             api/health.json (served by both processes)
+    docs/                 Public docs process: renders bundle content
+      lib/                render-node (IR → HTML), highlight (Shiki), math
+                          (KaTeX), xref, nav, doc-page, qualname-page,
+                          image-index, search, signature, static-paths
+      components/         IrNode, Signature, BundleSidebar, DocSwitcher, …
+      layouts/            BundleLayout
+      routes/             index, project/[pkg]/[ver]/… (qualname, docs,
+                          examples, images, nodes), assets/, api/bundles.json,
+                          api/search.json, api/[pkg]/[ver]/{nodes,raw}.json
+    local/routes/         Single-process only (text search: too heavy for
+                          either split role)
+    console/              Admin host. May read IR, never renders it
+      lib/                auth, auth-db, passkey, login-limiter, github-oidc,
+                          safe-fetch, ir-schema (generated)
+      components/, layouts/, styles/  Admin and maintainer panels
+      public/routes/      No session: login, api/auth, PUT api/bundle,
+                          api/oidc/audience, validate/backref-validate
+      maintainer/routes/  Any signed-in user: settings, my-projects,
+                          api/account, api/oidc/publishers, delete-bundle,
+                          bundle-visibility
+      admin/routes/       is_admin only: admin/*, nodes, ir-stats, reingest,
+                          clear, users, projects, inventory, stats
+    middleware.ts         Role split + auth gate, driven by the route table
   tests/                  Vitest test suite
   PLAN.md                 Viewer-specific milestone tracker
 
@@ -328,7 +307,13 @@ the graphstore and blob store is rebuildable via `POST /api/reingest`.
   name is aliased to `@typescript/typescript6` (TS 6 JS API, bin `tsc6`)
   for `typescript-eslint` and `@astrojs/check`, which can't consume TS 7's
   native compiler yet. Don't "simplify" this to a single `typescript` dep.
-- Storage backends are chosen in `viewer/src/lib/backends.ts`. Only the
+- Viewer routes are not in `src/pages/`. The folder a route file lives in
+  (`viewer/src/shared/lib/route-areas.ts`) decides which process serves it
+  and its access tier; `folder-routes.ts` registers the files with
+  `injectRoute` at startup, so `pnpm dev` needs a restart after adding a
+  route file. Code under `console/` must not import from `docs/` (the IR
+  renderer): the admin host may read IR but never renders bundle content.
+- Storage backends are chosen in `viewer/src/shared/lib/backends.ts`. Only the
   filesystem + SQLite implementations exist (`FsBlobStore` / `SqliteGraphDb` /
   `FsRawStore`); the `BlobStore` / `GraphDb` / `RawStore` interfaces are kept
   so a different backend can be added later without touching the viewer.
@@ -367,7 +352,7 @@ the graphstore and blob store is rebuildable via `POST /api/reingest`.
 | `PAPYRI_INGEST_DB` | viewer | SQLite graph DB (default `~/.papyri/ingest/papyri.db`) |
 | `PAPYRI_AUTH_DB` | viewer | SQLite auth DB — users, sessions, roles, projects, memberships, upload tokens, OIDC trusted publishers; separate from the graph store (default `~/.papyri/auth.db`) |
 | `PAPYRI_SITE` | viewer build | Canonical external origin for canonical-URL generation behind a reverse proxy; also the fallback OIDC audience. In a split deployment it defaults to the process's role origin. |
-| `PAPYRI_ROLE` | viewer | `docs` or `admin` runs one half of a split deployment (`src/lib/role.ts`, `docker-compose.split.yaml`, `viewer/DEPLOY.md`); unset or `all` serves everything from one process |
+| `PAPYRI_ROLE` | viewer | `docs` or `admin` runs one half of a split deployment (`src/shared/lib/role.ts`, `docker-compose.split.yaml`, `viewer/DEPLOY.md`); unset or `all` serves everything from one process |
 | `PAPYRI_DOCS_ORIGIN` / `PAPYRI_ADMIN_ORIGIN` | viewer | Required with `PAPYRI_ROLE`: the docs and admin hosts' origins, used for cross-role redirects, links and the admin write Origin check |
 | `PAPYRI_DOCS_CACHE_CONTROL` | viewer | `Cache-Control` the docs role adds to successful responses that set none (default `public, max-age=60, s-maxage=300, stale-while-revalidate=3600`) |
 | `PAPYRI_OIDC_AUDIENCE` | viewer, `papyri upload` | Audience a GitHub Actions OIDC token must carry for trusted publishing. Viewer: what `PUT /api/bundle` requires and `GET /api/oidc/audience` advertises (falls back to `PAPYRI_SITE`, then the request origin with a warning). Client: skips audience discovery and mints the token for this value. |
@@ -411,10 +396,10 @@ See `viewer/PLAN.md` for the detailed milestone tracker.
 - Ingest engine: `ingest/src/ingest.ts`.
 - Storage abstractions: `ingest/src/blob-store.ts`, `ingest/src/graph-db.ts`,
   `ingest/src/raw-store.ts`.
-- IR decoder (shock absorber): `viewer/src/lib/ir-reader.ts`.
-- Backend selection: `viewer/src/lib/backends.ts`.
-- Cross-reference resolution: `viewer/src/lib/xref.ts`.
-- Graph queries: `viewer/src/lib/graph.ts`.
+- IR decoder (shock absorber): `viewer/src/shared/lib/ir-reader.ts`.
+- Backend selection: `viewer/src/shared/lib/backends.ts`.
+- Cross-reference resolution: `viewer/src/docs/lib/xref.ts`.
+- Graph queries: `viewer/src/shared/lib/graph.ts`.
 - Example TOML configs: `examples/*.toml`.
 - DB schema: `ingest/migrations/`.
 - Tests (Python): `papyri/tests/`.

@@ -11,7 +11,7 @@ import {
   audienceIsDerived,
   resetJwksCache,
   type FetchLike,
-} from "../src/lib/github-oidc.ts";
+} from "../src/console/lib/github-oidc.ts";
 
 const AUDIENCE = "https://docs.example.org";
 
