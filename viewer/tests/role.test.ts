@@ -94,15 +94,21 @@ describe("routeOwner", () => {
     "/api/numpy/2.0/raw.json",
     "/api/bundlesxyz",
     // Pages that render bundle content never live on the admin host.
-    "/text-search/",
-    "/api/text-search.json",
     "/project/numpy/2.0/nodes/",
     "/project/numpy/2.0/nodes/Math/",
-    "/project/numpy/2.0/text-search/",
-    "/api/numpy/2.0/text-search.json",
     "/api/numpy/2.0/nodes.json",
+    "/project/text-search/2.0/",
   ])("%s belongs to docs", (p) => {
     expect(owner(p)).toBe("docs");
+  });
+
+  it.each([
+    "/text-search/",
+    "/api/text-search.json",
+    "/project/numpy/2.0/text-search/",
+    "/api/numpy/2.0/text-search.json",
+  ])("%s belongs to no split role", (p) => {
+    expect(owner(p)).toBe("none");
   });
 
   it.each(["/_astro/x.js", "/_server-islands/InlineMemberDoc", "/api/health.json"])(
@@ -140,6 +146,13 @@ describe("decideRole", () => {
 
   it("sends the admin host's root to the account page", () => {
     expect(decide(admin, "/")).toEqual({ kind: "redirect", to: "/settings" });
+  });
+
+  it("serves text search from neither split role, only a single process", () => {
+    expect(decide(docs, "/text-search/?q=norm")).toEqual({ kind: "not-found" });
+    expect(decide(admin, "/text-search/?q=norm")).toEqual({ kind: "not-found" });
+    expect(decide(docs, "/api/numpy/2.0/text-search.json")).toEqual({ kind: "not-found" });
+    expect(decide(all, "/text-search/")).toEqual({ kind: "serve" });
   });
 
   it("refuses other methods on the wrong role", () => {

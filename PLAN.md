@@ -918,7 +918,9 @@ CI use the token path and pay their own compute.
   content is user-uploaded, so rendering it next to the session cookie is an
   XSS risk; admin pages show metadata only and doc views stay on the docs
   host. The admin host may *read* IR (statistics) but never renders it.
-  Text search and the per-bundle node browser now belong to docs; the global
+  The per-bundle node browser now belongs to docs. Text search is served by
+  neither split role (too heavy per query for the public host until it has a
+  precomputed index; Em, 2026-12-19), only by a single process. The global
   `/nodes` returns escaped values only; `/ir-stats` is counts. Remaining:
   `…/<ver>/validate` and `backref-validate` stay admin-owned until the
   per-version ingest report replaces them.

@@ -5,6 +5,7 @@
 // qualname list.
 import BundleSearch from "./BundleSearch.tsx";
 import { isStaticBuild } from "../lib/static.ts";
+import { textSearchEnabled } from "../lib/role.ts";
 import BundleSidebarTocItem from "./BundleSidebarTocItem.astro";
 import DocSwitcher, { type VersionEntry } from "./DocSwitcher.tsx";
 import {
@@ -216,8 +217,9 @@ const expandedTocHrefs = collectExpandedHrefs(nav.toc, activeTocHref);
     <ul class="sidebar-list sidebar-flat">
       {
         /* Text search and the node browser are live queries served by
-           islands; a snapshot omits them (see lib/static.ts). */
-        !isStaticBuild() && (
+           islands; a snapshot omits them (see lib/static.ts). A split
+           deployment serves no text search (see lib/role.ts). */
+        !isStaticBuild() && textSearchEnabled() && (
           <li>
             <a href={linkForTextSearch(nav.pkg, nav.version)}>Text search</a>
           </li>

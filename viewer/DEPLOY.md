@@ -280,9 +280,14 @@ The same image can run as two processes on two hosts, selected by
 
 | Role | Serves | Storage |
 |---|---|---|
-| `docs` | Bundle index, bundle/API/doc/example pages, images, assets, `search.json`, `bundles.json`, `raw.json`, diff, text search, the per-bundle node browser | Graph DB opened **read-only**; never opens the auth DB |
+| `docs` | Bundle index, bundle/API/doc/example pages, images, assets, `search.json`, `bundles.json`, `raw.json`, diff, the per-bundle node browser | Graph DB opened **read-only**; never opens the auth DB |
 | `admin` | `/login`, `/settings`, `/my-projects`, `/admin/*`, every `/api/auth`, `/api/account`, `/api/oidc`, `PUT /api/bundle`, reingest/clear/delete, the admin-only corpus tools `/nodes` and `/ir-stats` (escaped values and counts, no rendered IR), and `…/<ver>/{validate,backref-validate}` | Owns both DBs: creates them, applies migrations |
 | `all` (unset) | Everything, as a single process | — |
+
+Full-text search (`/text-search`, `…/<ver>/text-search`, and their JSON
+endpoints) walks every blob per query, so neither split role serves it
+(404); only a single `all` process does, until it is backed by a
+precomputed index.
 
 Both split roles need `PAPYRI_DOCS_ORIGIN` and `PAPYRI_ADMIN_ORIGIN`; the
 process refuses to serve if either is missing or they are equal. A GET for

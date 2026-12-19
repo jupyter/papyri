@@ -6,14 +6,16 @@ import BundleCard from "../components/BundleCard.astro";
 import BundleGridSearch from "../components/BundleGridSearch.tsx";
 import { isAuthenticated } from "../lib/auth.ts";
 import { isStaticBuild } from "../lib/static.ts";
+import { textSearchEnabled } from "../lib/role.ts";
 
 const { graphDb } = await getBackends();
 const packages = await listIngestedPackages(graphDb);
 
 const authenticated = isStaticBuild() ? false : await isAuthenticated(Astro);
 // Cross-bundle text search is a live query against every bundle; a snapshot
-// has no server to run it (see lib/static.ts).
-const showTextSearch = !isStaticBuild();
+// has no server to run it (see lib/static.ts), and a split deployment
+// serves none (see lib/role.ts).
+const showTextSearch = !isStaticBuild() && textSearchEnabled();
 
 const bundlesForFilter = packages.map((p) => ({
   pkg: p.pkg,

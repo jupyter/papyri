@@ -114,14 +114,28 @@ export function siteOrigin(): string | null {
 //   /project/<pkg>/<ver>/{validate,backref-validate}
 const ADMIN_VALIDATE_PATTERN = /^\/project\/[^/]+\/[^/]+\/(validate|backref-validate)(\/|$)/;
 
+// Full-text search walks and decodes every blob of a bundle (or of the whole
+// corpus) per query. It renders bundle content, so it cannot live on the
+// admin host, and it is too heavy for the public docs host until it is
+// backed by a precomputed index. A split deployment serves it from neither
+// role; a single process ("all", local dev) still does.
+const SPLIT_DISABLED_PREFIXES = ["/text-search", "/api/text-search.json"] as const;
+const SPLIT_DISABLED_PATTERN =
+  /^\/(project\/[^/]+\/[^/]+\/text-search(\/|$)|api\/[^/]+\/[^/]+\/text-search\.json$)/;
+
 /** Routes both roles serve: build output and Astro internals. */
 const SHARED_PREFIXES = ["/_astro", "/_server-islands", "/api/health.json"] as const;
 
-export type Owner = "docs" | "admin" | "shared";
+export type Owner = "docs" | "admin" | "shared" | "none";
 
-/** Which role owns `pathname`. Everything not admin-owned is docs. */
+/**
+ * Which role owns `pathname`. Everything not admin-owned is docs; "none"
+ * means no role of a split deployment serves it.
+ */
 export function routeOwner(pathname: string, adminPrefixes: readonly string[]): Owner {
   if (matchesAny(SHARED_PREFIXES, pathname)) return "shared";
+  if (matchesAny(SPLIT_DISABLED_PREFIXES, pathname)) return "none";
+  if (SPLIT_DISABLED_PATTERN.test(pathname)) return "none";
   if (matchesAny(adminPrefixes, pathname)) return "admin";
   if (ADMIN_VALIDATE_PATTERN.test(pathname)) return "admin";
   return "docs";
@@ -144,6 +158,7 @@ export function decideRole(
   if (cfg.role === "all") return { kind: "serve" };
   const owner = routeOwner(url.pathname, adminPrefixes);
   if (owner === "shared" || owner === cfg.role) return { kind: "serve" };
+  if (owner === "none") return { kind: "not-found" };
   // The admin host's home is the account page (any signed-in user; guests
   // get bounced to /login). Not /admin: requireAdminPage sends non-admins to
   // `/`, which would loop.
@@ -172,6 +187,11 @@ export function adminHref(path: string): string {
 export function docsHref(path: string): string {
   const { docsOrigin } = roleConfig();
   return docsOrigin ? docsOrigin + path : path;
+}
+
+/** False when this process serves no full-text search (any split role). */
+export function textSearchEnabled(): boolean {
+  return roleConfig().role === "all";
 }
 
 // ---------------------------------------------------------------------------
