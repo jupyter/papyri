@@ -595,31 +595,36 @@ mirrors in `encoder.ts` / `ir-types.ts` — settle this before a third IR
 consumer (the future terminal renderer) exists. Direction accepted in
 principle; firm up details when implementation starts:
 
-- **Schema.** One JSON Schema document — a fragment per node type,
-  discriminated union on a `"type"` field. `ir-types.ts` is generated from
-  it (`json-schema-to-typescript` or similar); the Python node classes are
-  either generated or conformance-tested against it. CI runs a golden
-  corpus of fixture documents that both languages must round-trip.
-- **Wire format — what goes is the private tag registry, not necessarily
-  CBOR.** RFC 8949 standardizes the envelope; tags 4000–4444 are a private
-  vocabulary a consumer can only learn from an out-of-band map. Firm
-  decision: string-keyed maps with a `"type"` discriminator
-  (`{"type": "Paragraph", …}`), no custom tags — the IR data model becomes
-  JSON-isomorphic and the schema validates the decoded tree, so `pack
-  --strict` and ingest share one validator and `ir-reader.ts` simplifies
-  (resolves the viewer's "encoding convergence" question). Open until
-  implementation: JSON bytes vs *tagless* CBOR bytes for the IR files.
-  JSON's edge: unzip-and-grep inspectability, zero-dependency consumers.
-  CBOR's edge: RFC 8949 §4.2 deterministic encoding gives canonical bytes
-  for the content-identity hash (JSON's counterpart is JCS / RFC 8785);
-  size is a wash after gzip. Lean JSON; decide when the schema lands.
-- **Artifact container.** The `.papyri` artifact becomes a plain container
-  (zip or tar.gz): `manifest.json`, per-doc IR files, assets as raw
-  members. Raw-member assets beat in-band byte strings whichever IR
-  encoding wins: per-asset extraction and caching without decoding the
-  whole IR graph, `papyri unpack` becomes near-trivial, and keeping image
-  bytes out of the IR payload is what makes the content-identity hash
-  ("hash structure + text, not nondeterministic figures") natural.
+- **Wire format — keep tagged, positional CBOR (decided 2026-12, Em).**
+  The 2026-07 plan to drop the tag registry for tagless `"type"`-keyed
+  maps (leaning JSON) is reversed. The tags are the strict layer: each node
+  is a registered tag plus a positional field array, the decoder only
+  builds classes it knows, and `validate()` runs on typed nodes. A
+  measurement on the gen-main bundles (numpy, scipy, IPython, papyri;
+  2026-12-20) also showed the current format is the smallest and fastest
+  option: at equal shape JSON and CBOR compress within a few percent of
+  each other, but switching to keyed maps costs +13–18% at gzip and
+  +8–10% at zstd -19 in either format, and keyed decoding in Node is
+  1.5–2.5x slower. Base64 assets were only ~2% larger after gzip, so blobs
+  were not the deciding factor. RFC 8949 §4.2 deterministic encoding
+  stays the basis for the content-identity hash. Inspection stays a
+  `papyri unpack` job (it already explodes the artifact to JSON).
+- **Schema.** Still wanted as the single source of truth for the tag
+  registry, replacing "grep for `@register`" plus the hand-maintained
+  mirrors in `encoder.ts` / `ir-types.ts`: one entry per tag, giving the
+  class name and its ordered, typed fields. `ir-types.ts` and the TS
+  decoder table are generated from it; the Python node classes are either
+  generated or conformance-tested against it (`scripts/gen_ir_schema.py`
+  and `ir-schema.ts` are the start of this). Schema language is open
+  (CDDL, RFC 8610, is the CBOR-native option). CI runs a golden corpus of
+  fixture documents that both languages must round-trip.
+- **Artifact container (open, independent of the encoding).** Whether
+  the `.papyri` artifact should become a plain container (per-doc CBOR
+  members, assets as raw members) instead of one CBOR `Bundle`. Raw-member
+  assets would allow per-asset extraction and caching without decoding the
+  whole IR, and keep image bytes out of the content-identity hash ("hash
+  structure + text, not nondeterministic figures"). Size is not a reason
+  either way.
 - **Tuple vs list (tag 4444) — already done by construction.** The 2026-07
   review verified at the byte level that the tag is never emitted:
   `Node.cbor` converts tuple fields to lists before encoding, and decode
@@ -628,8 +633,8 @@ principle; firm up details when implementation starts:
   drop `register(4444)(tuple)` (`nodes.py`), the `TUPLE_TAG` branch in
   `ingest/src/encoder.ts`, and the stale tag-4444 row in `docs/IR.md`
   (which wrongly claims the tag round-trips tuples).
-- **Boundary invariant rewrite.** When this lands, restate the "Encoding
-  boundary" invariant: the gen-dir vs artifact boundary was never really
+- **Boundary invariant rewrite.** Restate the "Encoding boundary"
+  invariant: the gen-dir vs artifact boundary was never really
   JSON-vs-CBOR — it is *lenient staging output* vs *strict, linted,
   schema-validated artifact*. That is the boundary worth enforcing.
 - **Node-shape pre-work (do before freezing schema fragments).** 2026-07
@@ -651,9 +656,9 @@ principle; firm up details when implementation starts:
   fragments; tighten `FieldListItem`'s annotations to what its `validate()`
   actually enforces.
 - **IR → MyST AST export: yes (decided 2026-07).** A one-way exporter is a
-  small tree transform once the JSON encoding lands; schedule it after the
-  schema exists. It doubles as a conformance tool if a MyST-based producer
-  emerges (round-trip testing between exporter and producer).
+  small tree transform; schedule it after the schema exists. It doubles
+  as a conformance tool if a MyST-based producer emerges (round-trip
+  testing between exporter and producer).
 - The schema is also what makes third-party *producers* possible (see
   Target shape): a bundle is valid because it validates against the schema
   and passes lint — not because `papyri gen` wrote it.

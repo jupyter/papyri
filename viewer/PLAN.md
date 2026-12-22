@@ -211,8 +211,9 @@ exist today, and there is no Cloudflare adapter, `wrangler.toml`, or
   ingested bundle to `dist/client/`. The SSR server remains the deployment
   target; the snapshot is a second consumer of the same templates, not a
   fork of them. Remaining questions are listed under Milestones below.
-- Encoding convergence: if everything moves to a single encoding (CBOR or
-  JSON), `ir-reader` gets simpler. Until then it handles both.
+- Encoding convergence: settled (2026-12). The artifact and every layer
+  after it stay tagged CBOR; see "IR schema / encoding" in the root
+  `PLAN.md`.
 - IR-drift policy: pin a "known-good" IR version, or accept best-effort
   rendering and let components no-op on unknown nodes? Probably the latter
   while the IR is still evolving.
