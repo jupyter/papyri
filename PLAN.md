@@ -648,10 +648,10 @@ principle; firm up details when implementation starts:
   `GeneratedDoc`'s field set; collapse `SigParam.annotation`/`default`'s
   three-valued `str | NoneType | Empty` (Python class names leak onto the
   wire as `{"type": "NoneType"}`; the NoneType arm is unreachable from
-  gen); delete `UnimplementedInline` (zero remaining producers); exclude
-  `UnserializableNode` subclasses (`Directive`, `UnprocessedDirective`)
-  from persisted-node unions, which would poison generated schema
-  fragments; tighten `FieldListItem`'s annotations to what its `validate()`
+  gen); delete `UnimplementedInline` (zero remaining producers); keep
+  untagged nodes (`Directive`, `UnprocessedDirective`) out of generated
+  schema fragments, as `gen_ir_schema.py` already does — they sit in the
+  shared lenient unions but have no packed form; tighten `FieldListItem`'s annotations to what its `validate()`
   actually enforces.
 - **IR → MyST AST export: yes (decided 2026-07).** A one-way exporter is a
   small tree transform; schedule it after the schema exists. It doubles
