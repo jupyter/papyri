@@ -19,6 +19,7 @@ import { setVersionSettings, type Visibility } from "papyri-ingest";
 import { getBackends } from "../../../../shared/lib/backends.ts";
 import { respond } from "../../../../shared/lib/api-utils.ts";
 import { requireProjectAccess } from "../../../lib/auth.ts";
+import { withBundleLock } from "../../../lib/bundle-lock.ts";
 
 export const prerender = false;
 
@@ -38,7 +39,10 @@ export const POST: APIRoute = async ({ url, cookies }) => {
   if (denied) return denied;
   const backends = await getBackends();
   // Visibility is the only setting so far; merge here once there are more.
-  if (!(await setVersionSettings(backends, pkg, ver, { visibility }))) {
+  const found = await withBundleLock(pkg, ver, () =>
+    setVersionSettings(backends, pkg, ver, { visibility })
+  );
+  if (!found) {
     return respond({ ok: false, error: `${pkg} ${ver} is not in the raw archive` }, 404);
   }
   return respond({ ok: true, visibility });

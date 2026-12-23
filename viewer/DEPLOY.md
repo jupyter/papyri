@@ -327,10 +327,13 @@ Both processes must share one filesystem on **one host** (a Docker volume,
 not NFS): SQLite WAL mode relies on shared memory between them. The docs
 process needs write access to the volume too (its read-only connection may
 create the `-wal` / `-shm` files), so do not mount `/data` read-only, and
-run both containers as the same user. Ingest writes blobs in place, so a
-docs request racing an ingest of the same bundle can read a half-written
-blob, as in a single process; with a proxy in front, such a page can stay
-cached for one TTL.
+run both containers as the same user. Ingest replaces each blob atomically,
+but not all of them at once: during an ingest of a version that is already
+live, a docs request can get a new page next to old ones; with a proxy in
+front, such a page can stay cached for one TTL.
+
+Run a single `admin` process: it serialises writes to the same bundle version
+in memory, which a second one would not see.
 
 Things that change when moving an existing single-host deployment to a
 split:

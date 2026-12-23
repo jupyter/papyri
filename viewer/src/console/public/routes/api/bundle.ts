@@ -36,10 +36,11 @@
 
 import type { APIRoute } from "astro";
 import { timingSafeEqual } from "node:crypto";
-import { Ingester, decode, type TypedNode } from "papyri-ingest";
+import { Ingester, assertBundle, assertSafeUrls, decode, type TypedNode } from "papyri-ingest";
 import { isSafeSegment } from "../../../../shared/lib/paths.ts";
 import { getBackends, getUploadToken } from "../../../../shared/lib/backends.ts";
 import { respond, sha256Hex } from "../../../../shared/lib/api-utils.ts";
+import { withBundleLock } from "../../../lib/bundle-lock.ts";
 import { getAuthDb, type PublicOidcPublisher, type UploadActor } from "../../../lib/auth-db.ts";
 import {
   audienceIsDerived,
@@ -396,25 +397,26 @@ export const PUT: APIRoute = async ({ request }) => {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const writer = writable.getWriter();
   const encoder = new TextEncoder();
-  const send = async (event: Record<string, unknown>) => {
-    await writer.write(encoder.encode(JSON.stringify(event) + "\n"));
+  // Events are queued, not awaited: a client that stopped reading or went away
+  // must not stall the ingest, which holds the bundle's lock.
+  const send = (event: Record<string, unknown>) => {
+    writer.write(encoder.encode(JSON.stringify(event) + "\n")).catch(() => {});
   };
 
   // Kick the ingest off without awaiting. The response stream keeps the
   // connection alive; any throw turns into a final `error` event.
   //
-  // Note: if the client disconnects mid-stream, writer.close() throws and
-  // the ingest continues silently to completion. Client cancellation is NOT
-  // server cancellation.
+  // Note: if the client disconnects mid-stream, the ingest continues silently
+  // to completion. Client cancellation is NOT server cancellation.
   // Timing decoration: each event is enriched with `elapsed_s` (since the
   // stream opened) and `since_last_ms` (since the previous event) so the
   // client can render live wall-time stats — the stream surfaces per-chunk
   // timings during a long ingest.
   const startedAt = Date.now();
   let prevEventAt = startedAt;
-  const sendWithTiming = async (event: Record<string, unknown>) => {
+  const sendWithTiming = (event: Record<string, unknown>) => {
     const now = Date.now();
-    await send({
+    send({
       ...event,
       elapsed_s: ((now - startedAt) / 1000).toFixed(2),
       since_last_ms: now - prevEventAt,
@@ -424,39 +426,36 @@ export const PUT: APIRoute = async ({ request }) => {
 
   (async () => {
     try {
-      await sendWithTiming({ event: "start", pkg: rawPkg, version: rawVer });
-      // Archive the raw compressed bundle before ingest. Failure is non-fatal:
-      // the ingest proceeds and the warning is surfaced in the stream. The raw
-      // archive exists solely for future reingest; missing it doesn't corrupt
-      // the processed store.
-      try {
-        await backends.rawStore.put(rawPkg, rawVer, compressedBytes);
-      } catch (archiveErr) {
-        await sendWithTiming({
-          event: "warning",
-          message: `raw archive write failed: ${archiveErr}`,
-        });
-      }
+      sendWithTiming({ event: "start", pkg: rawPkg, version: rawVer });
+      // Check the bundle before archiving it: the archive is the authoritative
+      // copy, so a bundle that ingest would refuse must not replace a good one.
+      assertBundle(bundle);
+      assertSafeUrls(bundle);
       // Content hash of the artifact as received — stored in the bundles row
       // so a later `papyri upload` of identical bytes can be skipped via the
       // GET existence check above.
       const contentHash = await sha256Hex(compressedBytes);
-      const result = await ingester.ingestBundle(
-        bundle,
-        bundleSizeBytes,
-        async (phase, done, total) => {
-          await sendWithTiming({ event: "progress", phase, done, total });
-        },
-        contentHash,
-        // A re-upload keeps the version's settings (RawStore.put preserves them).
-        (await backends.rawStore.getMeta(rawPkg, rawVer))?.settings
-      );
+      const result = await withBundleLock(rawPkg, rawVer, async () => {
+        // Archive before ingest, and stop if that fails: the processed store is
+        // rebuilt from the archive, so it must never hold something newer.
+        await backends.rawStore.put(rawPkg, rawVer, compressedBytes);
+        return ingester.ingestBundle(
+          bundle,
+          bundleSizeBytes,
+          (phase, done, total) => {
+            sendWithTiming({ event: "progress", phase, done, total });
+          },
+          contentHash,
+          // A re-upload keeps the version's settings (RawStore.put preserves them).
+          (await backends.rawStore.getMeta(rawPkg, rawVer))?.settings
+        );
+      });
       (await getAuthDb()).recordUploadEvent({
         ...uploadEvent,
         ok: true,
         error: null,
       });
-      await sendWithTiming({ event: "done", pkg: result.pkg, version: result.version });
+      sendWithTiming({ event: "done", pkg: result.pkg, version: result.version });
     } catch (err) {
       try {
         (await getAuthDb()).recordUploadEvent({
@@ -467,7 +466,7 @@ export const PUT: APIRoute = async ({ request }) => {
       } catch (recordErr) {
         console.error(`[upload] could not record upload event: ${recordErr}`);
       }
-      await sendWithTiming({ event: "error", error: `ingest failed: ${err}` });
+      sendWithTiming({ event: "error", error: `ingest failed: ${err}` });
     } finally {
       try {
         await writer.close();

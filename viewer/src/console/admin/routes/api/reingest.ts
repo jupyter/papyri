@@ -30,6 +30,7 @@ import { isSafeSegment } from "../../../../shared/lib/paths.ts";
 import { getBackends } from "../../../../shared/lib/backends.ts";
 import { respond, sha256Hex } from "../../../../shared/lib/api-utils.ts";
 import { requireAdmin } from "../../../lib/auth.ts";
+import { withBundleLock } from "../../../lib/bundle-lock.ts";
 
 export const prerender = false;
 
@@ -59,15 +60,17 @@ export const POST: APIRoute = async ({ url, cookies }) => {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const writer = writable.getWriter();
   const encoder = new TextEncoder();
-  const send = async (event: Record<string, unknown>) => {
-    await writer.write(encoder.encode(JSON.stringify(event) + "\n"));
+  // Events are queued, not awaited: a client that stopped reading or went away
+  // must not stall the ingest, which holds the bundle's lock.
+  const send = (event: Record<string, unknown>) => {
+    writer.write(encoder.encode(JSON.stringify(event) + "\n")).catch(() => {});
   };
 
   const startedAt = Date.now();
   let prevEventAt = startedAt;
-  const sendWithTiming = async (event: Record<string, unknown>) => {
+  const sendWithTiming = (event: Record<string, unknown>) => {
     const now = Date.now();
-    await send({
+    send({
       ...event,
       elapsed_s: ((now - startedAt) / 1000).toFixed(2),
       since_last_ms: now - prevEventAt,
@@ -85,7 +88,7 @@ export const POST: APIRoute = async ({ url, cookies }) => {
       }
 
       if (entries.length === 0) {
-        await sendWithTiming({
+        sendWithTiming({
           event: "done",
           count: 0,
           total: 0,
@@ -94,19 +97,21 @@ export const POST: APIRoute = async ({ url, cookies }) => {
         return;
       }
 
-      await sendWithTiming({ event: "start", total: entries.length });
+      sendWithTiming({ event: "start", total: entries.length });
 
       let doneCount = 0;
-      for (const entry of entries) {
+      // Holds the lock from reading the archive on, so an upload in between
+      // cannot be overwritten with the older bytes.
+      const reingestOne = async (entry: (typeof entries)[number]) => {
         const compressedBytes = await backends.rawStore.get(entry.pkg, entry.ver);
         if (!compressedBytes) {
-          await sendWithTiming({
+          sendWithTiming({
             event: "warning",
             pkg: entry.pkg,
             ver: entry.ver,
             message: "raw archive entry missing",
           });
-          continue;
+          return;
         }
 
         let bundle: TypedNode;
@@ -122,13 +127,13 @@ export const POST: APIRoute = async ({ url, cookies }) => {
           const cborBytes = new Uint8Array(await decompressed.arrayBuffer());
           bundle = decode<TypedNode>(cborBytes);
         } catch (err) {
-          await sendWithTiming({
+          sendWithTiming({
             event: "warning",
             pkg: entry.pkg,
             ver: entry.ver,
             message: `decode failed: ${err}`,
           });
-          continue;
+          return;
         }
 
         const ingester = new Ingester({ backends });
@@ -136,8 +141,8 @@ export const POST: APIRoute = async ({ url, cookies }) => {
           const result = await ingester.ingestBundle(
             bundle,
             compressedBytes.byteLength,
-            async (phase, done, total) => {
-              await sendWithTiming({
+            (phase, done, total) => {
+              sendWithTiming({
                 event: "progress",
                 pkg: entry.pkg,
                 ver: entry.ver,
@@ -150,7 +155,7 @@ export const POST: APIRoute = async ({ url, cookies }) => {
             (await backends.rawStore.getMeta(entry.pkg, entry.ver))?.settings
           );
           doneCount++;
-          await sendWithTiming({
+          sendWithTiming({
             event: "ingested",
             pkg: result.pkg,
             version: result.version,
@@ -158,18 +163,21 @@ export const POST: APIRoute = async ({ url, cookies }) => {
             of: entries.length,
           });
         } catch (err) {
-          await sendWithTiming({
+          sendWithTiming({
             event: "warning",
             pkg: entry.pkg,
             ver: entry.ver,
             message: `ingest failed: ${err}`,
           });
         }
+      };
+      for (const entry of entries) {
+        await withBundleLock(entry.pkg, entry.ver, () => reingestOne(entry));
       }
 
-      await sendWithTiming({ event: "done", count: doneCount, total: entries.length });
+      sendWithTiming({ event: "done", count: doneCount, total: entries.length });
     } catch (err) {
-      await sendWithTiming({ event: "error", error: String(err) });
+      sendWithTiming({ event: "error", error: String(err) });
     } finally {
       try {
         await writer.close();

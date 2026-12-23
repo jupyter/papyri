@@ -725,37 +725,11 @@ Old raw archives in the CBOR format are re-generated, not migrated
   schema stabilises, move the shared bits into the package and have the viewer
   import them rather than re-implement.
 
-- **Ingest has no failure atomicity, and no per-bundle delete.** Three
-  linked problems in `ingest/src/ingest.ts`. (a) The `bundles` row that
-  marks a bundle as seen is written *last*, after all blob and graph
-  writes, so a mid-flight failure leaves nodes and links committed with no
-  `bundles` row; the next upload then takes the `freshIngest` path,
-  computes `removedRefs = []`, and never deletes the orphans — phantom
-  backrefs that no re-upload can clear. (b) Blob writes and graph writes
-  are two independent streams (`Promise.all`) and the graph half commits
-  in `DB_CHUNK_SIZE` transactions, so `nodes.has_blob = 1` can outlive a
-  failed blob write. (c) Ingest is insert-only: an object present in
-  version 1.2 and absent from a re-uploaded 1.2 keeps its node row, blob,
-  links and backrefs forever (`node_index` is the sole exception). Wanted:
-  a per-bundle delete, and a completion marker written first (or one
-  transaction). Prerequisite: `Ingester.ingestBundle` currently has **no
-  test at all** — the only import of `ingest.ts` anywhere in `ingest/tests`
-  is `applyMigrations`.
-- **Production opens the graph DB with a different PRAGMA set than
-  `openNodeBackends`.** `viewer/src/lib/backends.ts` sets `journal_mode`
-  and `synchronous`; the package helper also sets `foreign_keys`,
-  `cache_size` and `mmap_size`. SQLite defaults `foreign_keys` to OFF, so
-  the `ON DELETE CASCADE` on `links` never fires in the deployment that
-  matters. The PRAGMA list should live in `papyri-ingest` and be applied by
-  it, not re-typed per caller. (Deliberately not changed in the 2026-09
-  pass: turning FKs on may surface latent violations and wants the ingest
-  work above alongside it.)
 - **`GraphDb` does not abstract the backend.** It is half raw SQL
   (`run`/`get`/`all`/`batch`, with callers hand-writing SQLite-specific
   `ON CONFLICT … excluded.*` and partial-index-dependent queries) and half
-  domain methods (`insertNodeIndexRows` / `queryNodeIndex` /
-  `deleteNodeIndex`). A second backend would have to reimplement a SQL
-  dialect. Either finish the abstraction or, per the pre-production rule,
+  domain methods (`queryNodeIndex`, `clear`). A second backend would have to
+  reimplement a SQL dialect. Either finish the abstraction or, per the pre-production rule,
   delete the interface and use `SqliteGraphDb` directly until a second
   backend is real. Same review: `BlobStore` keys by `Key` while `RawStore`
   keys by positional strings, `BlobStore.clear()`'s doc ("number of
@@ -765,30 +739,20 @@ Old raw archives in the CBOR format are re-generated, not migrated
 - **`FsBlobStore.list()` skips `safeJoin`.** Every other method uses it.
   The prefix is built from route params (`ir-reader.ts`, `nav.ts`), so a
   crafted `pkg`/`version` enumerates filenames outside the store root.
-- **`FsRawStore.put` writes the authoritative archive non-atomically.** A
-  plain `writeFile` over the existing path, plus a second unrelated write
-  for the `received_at` sidecar. Per the storage invariant this file is the
-  only authoritative IR, so a crash mid-write truncates the one copy
-  everything else is supposed to be rebuildable from. Write to a temp name
-  in the same directory and `rename`.
-- **`_populateNodeIndex` re-walks the whole bundle.** It re-calls
+- **`_collectNodeIndexRows` re-walks the whole bundle.** It re-calls
   `generatedDocToIngested` for every doc already converted in phase 2 and
   re-walks each tree with a private `collectNodes` that duplicates
   `visitor.ts`. Fold row collection into the `stage()` loop and export one
-  walker. Related: `SqliteGraphDb.batch` re-prepares each statement by SQL
-  string with no cache, and `insertNodeIndexRows` sends every row as one
-  unbounded transaction while every other write path chunks.
-- **`keys.ts`: `keyStr` is ambiguous and `parseKeyStr` is dead.** `keyStr`
+  walker.
+- **`keys.ts`: `keyStr` is ambiguous.** `keyStr`
   joins four attacker-controlled components with `/`, so a `RefInfo.module`
-  containing `/` can collide two distinct refs in the `existingRefs` /
-  `forwardRefKeys` dedup sets and drop one. `parseKeyStr` has zero call
-  sites and is not re-exported — delete it, and reject `/` in key
-  components in `assertBundle`.
+  containing `/` can collide two distinct refs in the `forwardRefKeys` dedup
+  set and drop one. Reject `/` in key components in `assertBundle`.
 - **`node_index.content` stores `JSON.stringify` of a decoded CBOR node.**
   Breaks the "CBOR only, from pack onward" invariant, throws `TypeError` on
   a `BigInt` (cbor-x decodes CBOR integers > 2^53 as BigInt), and mangles
-  `Uint8Array`. The throw lands *after* all blob and graph writes have
-  committed, i.e. it triggers the orphan mode above.
+  `Uint8Array`. The throw lands before ingest writes anything, but after the
+  upload was archived, so the raw archive then holds a bundle ingest refuses.
 - **Viewer costs scale badly for a hosted service.** Four items, all
   guest-reachable or always-on: `/api/text-search.json` and
   `/project/*/text-search` walk and CBOR-decode every blob of every ingested
@@ -885,8 +849,6 @@ CI use the token path and pay their own compute.
   - Text search is a reader feature that only lives on admin because it
     walks the corpus per request; an index would let it move back to docs.
   - Purge or version-key the proxy cache on ingest so docs TTLs can grow.
-  - Blob writes are not atomic (write to a temp file and rename), so docs
-    can read a half-written blob during an ingest.
   - Upload as its own process, separate from the admin UI, if blast radius
     calls for it.
 - **Bundle content-identity hash (excluding image bytes).** `papyri upload`
@@ -1309,6 +1271,20 @@ Findings are filed as open work above; what landed in this pass:
 - Type-safe key parsing: `keyStr`/`parseKeyStr` in `keys.ts`.
 - Unified forward-ref collection: single `forwardRefKeys(subtree)` path.
 - `assertBundle` deep shape validation (`bundle.ts`).
+- Crash-safe uploads (2026-12). Archive and blob writes go to `_tmp/` at the
+  store root and are renamed into place (`fs-atomic.ts`); the archive is also
+  fsynced. `ingestBundle` replaces a version instead of adding to it: blobs,
+  then the graph in one transaction, then stale blobs are deleted, and
+  `bundles.content_hash` is set only at the end, so re-running repairs an
+  ingest interrupted anywhere (`ingest/tests/ingest-bundle.test.ts` fails it
+  at every write). An upload is validated before it is archived, and fails if
+  it cannot be archived. Uploads, reingests, deletes and visibility changes of
+  one version run one at a time (`console/lib/bundle-lock.ts`, in memory: one
+  process owns all writes). Blobs are not fsynced: after a power loss,
+  `POST /api/reingest`. A crash can leave files in `_tmp/`; nothing reads
+  them, and `POST /api/clear` removes them.
+- `applyPragmas` (`papyri-ingest`) is the one PRAGMA list for read-write
+  graph-DB connections, so the viewer enforces foreign keys too.
 
 ### Viewer
 - Static snapshot of the whole store: `PAPYRI_STATIC=1 pnpm build:static`

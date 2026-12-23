@@ -15,6 +15,7 @@ import { deleteBundle } from "papyri-ingest";
 import { getBackends } from "../../../../shared/lib/backends.ts";
 import { respond } from "../../../../shared/lib/api-utils.ts";
 import { requireProjectAccess } from "../../../lib/auth.ts";
+import { withBundleLock } from "../../../lib/bundle-lock.ts";
 
 export const prerender = false;
 
@@ -26,9 +27,10 @@ export const POST: APIRoute = async ({ url, cookies }) => {
   const denied = await requireProjectAccess(cookies, pkg);
   if (denied) return denied;
   try {
-    const result = await deleteBundle(await getBackends(), pkg, ver, {
-      raw: url.searchParams.get("raw") === "1",
-    });
+    const backends = await getBackends();
+    const result = await withBundleLock(pkg, ver, () =>
+      deleteBundle(backends, pkg, ver, { raw: url.searchParams.get("raw") === "1" })
+    );
     return respond({
       ok: true,
       ...result,

@@ -13,6 +13,7 @@
  */
 import {
   applyMigrations,
+  applyPragmas,
   FsBlobStore,
   FsRawStore,
   SqliteGraphDb,
@@ -75,9 +76,7 @@ async function nodeBackends(): Promise<Backends> {
     fs.mkdirSync(dataDir, { recursive: true });
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     db = new Database(dbPath) as BetterSqlite3.Database;
-    for (const sql of ["PRAGMA journal_mode = WAL", "PRAGMA synchronous = NORMAL"]) {
-      db.prepare(sql).run();
-    }
+    applyPragmas(db);
     applyMigrations(db, migrationsPath);
   }
 
