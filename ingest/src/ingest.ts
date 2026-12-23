@@ -20,7 +20,7 @@
  */
 
 import { readdirSync, readFileSync, mkdirSync } from "node:fs";
-import { join, extname, dirname } from "node:path";
+import { join, extname, dirname, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encode as cborEncode } from "cbor-x";
 import { blake2b } from "@noble/hashes/blake2b.js";
@@ -28,13 +28,13 @@ import Database from "better-sqlite3";
 import { encode, generatedDocToIngested } from "./encoder.js";
 import type { TypedNode } from "./encoder.js";
 import { assertBundle, assertSafeUrls } from "./bundle.js";
-import { keyStr, type Key } from "./keys.js";
+import { parseKeyStr, type Key } from "./keys.js";
 import { collectForwardRefs, collectForwardRefsFromSection } from "./visitor.js";
-import { FsBlobStore, type BlobStore } from "./blob-store.js";
+import { FsBlobStore, keyToPath, type BlobStore } from "./blob-store.js";
 import { SqliteGraphDb, type GraphDb, type BatchStmt, type NodeIndexRow } from "./graph-db.js";
 import {
   DEFAULT_VERSION_SETTINGS,
-  writeVersionSettingsRow,
+  versionSettingsStmt,
   type VersionSettings,
 } from "./version-settings.js";
 
@@ -42,9 +42,6 @@ const DIGEST_SIZE = 16;
 
 // Max concurrent blob puts during a bundle flush.
 const BLOB_CONCURRENCY = 100;
-
-// Cap per db.batch() call to keep individual transactions bounded.
-const DB_CHUNK_SIZE = 500;
 
 // Fields that change across rebuilds without reflecting any user-visible
 // content change. We strip them before computing the content digest so the
@@ -94,6 +91,15 @@ const PRAGMAS = [
   "PRAGMA cache_size = -65536",
   "PRAGMA mmap_size = 268435456",
 ];
+
+/**
+ * Configure a read-write connection to the graph DB. Every opener must call
+ * this: `foreign_keys` is off by default in SQLite and is per connection, so
+ * without it the schema's cascades silently do nothing.
+ */
+export function applyPragmas(db: Database.Database): void {
+  for (const p of PRAGMAS) db.prepare(p).run();
+}
 
 function migrationsDir(): string {
   return join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
@@ -163,7 +169,7 @@ function openNodeBackends(ingestDir: string): { blobStore: BlobStore; graphDb: G
   mkdirSync(ingestDir, { recursive: true });
   const dbPath = join(ingestDir, "papyri.db");
   const db = new Database(dbPath);
-  for (const p of PRAGMAS) db.prepare(p).run();
+  applyPragmas(db);
   applyMigrations(db);
   return {
     blobStore: new FsBlobStore(ingestDir),
@@ -228,6 +234,25 @@ export class Ingester {
    * Ingest a decoded `Bundle` Node — the sole ingest entry point. The Bundle
    * comes from a `.papyri` artifact (gunzip + cbor-decode); both the viewer's
    * PUT /api/bundle handler and the standalone CLI feed it here.
+   *
+   * The result replaces whatever the store held for this (module, version).
+   * An ingest that fails or is killed at any point is repaired by running it
+   * again. Blobs and graph rows live in two stores that cannot commit
+   * together, so the order of writes is what guarantees that:
+   *
+   *   1. clear `bundles.content_hash`, which says "this exact artifact is
+   *      fully ingested" and lets `papyri upload` skip an upload;
+   *   2. write every blob (each one atomically);
+   *   3. replace the bundle's graph rows, in one transaction;
+   *   4. delete the blobs the new bundle no longer has;
+   *   5. set `content_hash`.
+   *
+   * So a graph row with `has_blob = 1` always has its blob, and steps 3 and 4
+   * work from what the store holds, never from what an earlier ingest is
+   * assumed to have completed.
+   *
+   * Not safe to run concurrently with another write to the same
+   * (module, version): callers serialise those.
    */
   async ingestBundle(
     node: unknown,
@@ -258,50 +283,16 @@ export class Ingester {
       }
     };
 
-    // --- Phase 1: pre-fetch existing state ---
-    // Bundles-table lookup tells us whether this is a fresh ingest (no prior
-    // blobs, no links to reconcile).  For a fresh bundle both subsequent
-    // queries would return nothing, so we skip them and use empty
-    // collections — the accumulate loop treats them the same way.
-    // For re-uploads we run two bulk queries to replace the old
-    // per-doc SELECT + HEAD pattern.
-    const tBundle = Date.now();
-    const existingBundle = await this.graphDb.all(
-      "SELECT 1 AS one FROM bundles WHERE module = ? AND version = ? LIMIT 1",
-      [root, version],
-    );
-    const freshIngest = existingBundle.length === 0;
-    console.log(
-      `  [${elapsed()}] bundles lookup: ${Date.now() - tBundle}ms (fresh=${freshIngest})`,
-    );
-
-    let existingBlobs: Set<string>;
-    let existingRefs: Map<string, Map<string, Key>>;
-    if (freshIngest) {
-      existingBlobs = new Set();
-      existingRefs = new Map();
-    } else {
-      const tPrefetch = Date.now();
-      [existingBlobs, existingRefs] = await Promise.all([
-        this._fetchExistingBlobKeys(root, version),
-        this._fetchAllForwardRefsForBundle(root, version),
-      ]);
-      console.log(
-        `  [${elapsed()}] pre-fetch: ${existingBlobs.size} blobs in ${Date.now() - tPrefetch}ms`,
-      );
-    }
-
-    // --- Phase 2: accumulate blobs and graph statements (pure CPU, no I/O) ---
-    // stage() queues one blob put and the corresponding graph statements.
-    // All node inserts are collected separately from link inserts so the
-    // flush can send them in the right order (nodes before links).
+    // --- Accumulate blobs and graph statements (pure CPU, no I/O) ---
+    // Node and link inserts are collected separately so that every node a
+    // link refers to is inserted before it.
     const blobPuts: { key: Key; bytes: Uint8Array }[] = [];
     const nodeStmts: BatchStmt[] = [];
     const linkStmts: BatchStmt[] = [];
 
     const stage = (key: Key, bytes: Uint8Array, refs: Key[], digestInput?: Uint8Array): void => {
       blobPuts.push({ key, bytes });
-      const s = this._buildBatchStmts(key, bytes, refs, existingBlobs, existingRefs, digestInput);
+      const s = buildInsertStmts(key, bytes, refs, digestInput);
       nodeStmts.push(...s.nodeStmts);
       linkStmts.push(...s.linkStmts);
     };
@@ -405,19 +396,7 @@ export class Ingester {
       await emit("module", apiCount, apiTotal);
     }
 
-    // --- Phase 3: flush — concurrent blob puts + chunked graph mega-batch ---
-    // All nodeStmts precede linkStmts so subquery-based insLink always
-    // finds the dest node row already present in the batch.
-    const tFlush = Date.now();
-    console.log(
-      `  [${elapsed()}] flushing ${blobPuts.length} blobs, ${nodeStmts.length + linkStmts.length} graph stmts`,
-    );
-    const flushLog = (msg: string) => console.log(`  [${elapsed()}] ${msg}`);
-    await Promise.all([
-      this._putBlobsConcurrent(blobPuts, flushLog),
-      this._flushGraphStmts([...nodeStmts, ...linkStmts], flushLog),
-    ]);
-    console.log(`  [${elapsed()}] flush done in ${Date.now() - tFlush}ms`);
+    const nodeIndexRows = this._collectNodeIndexRows(root, version, bundle);
 
     const metaForStore: Record<string, unknown> = { module: root, version };
     if (bundle.summary) metaForStore["summary"] = bundle.summary;
@@ -428,24 +407,63 @@ export class Ingester {
     for (const [k, v] of Object.entries((bundle.extra ?? {}) as Record<string, unknown>)) {
       if (!(k in metaForStore)) metaForStore[k] = v;
     }
-    await this.blobStore.putMeta(root, version, cborEncode(metaForStore) as Uint8Array);
+    const metaBytes = cborEncode(metaForStore) as Uint8Array;
 
+    const graphStmts: BatchStmt[] = [
+      ...clearBundleStmts(root, version),
+      ...nodeStmts,
+      ...linkStmts,
+      // A node without a blob only exists to be the target of a link. This
+      // drops the pages the new bundle no longer has, and the link targets
+      // only they (or an interrupted earlier ingest) referred to.
+      {
+        sql:
+          "DELETE FROM nodes WHERE has_blob = 0" +
+          " AND NOT EXISTS (SELECT 1 FROM links WHERE links.dest = nodes.id)",
+      },
+      ...nodeIndexRows.map(insertNodeIndexStmt),
+      versionSettingsStmt(root, version, settings),
+    ];
     if (bundleSizeBytes !== undefined) {
-      const now = Math.floor(Date.now() / 1000);
-      await this.graphDb.run(
-        "INSERT INTO bundles(module, version, bundle_size_bytes, ingested_at, content_hash)" +
-          " VALUES (?, ?, ?, ?, ?)" +
+      graphStmts.push({
+        sql:
+          "INSERT INTO bundles(module, version, bundle_size_bytes, ingested_at, content_hash)" +
+          " VALUES (?, ?, ?, ?, NULL)" +
           " ON CONFLICT(module, version) DO UPDATE SET" +
           " bundle_size_bytes=excluded.bundle_size_bytes, ingested_at=excluded.ingested_at," +
-          " content_hash=excluded.content_hash",
-        [root, version, bundleSizeBytes, now, contentHash ?? null],
-      );
+          " content_hash=NULL",
+        params: [root, version, bundleSizeBytes, Math.floor(Date.now() / 1000)],
+      });
     }
-    await writeVersionSettingsRow(this.graphDb, root, version, settings);
 
-    const tNodeIndex = Date.now();
-    await this._populateNodeIndex(root, version, bundle);
-    console.log(`  [${elapsed()}] node_index populated in ${Date.now() - tNodeIndex}ms`);
+    // --- Write; see the doc comment for why in this order ---
+    const setContentHash = (hash: string | null) =>
+      this.graphDb.run("UPDATE bundles SET content_hash = ? WHERE module = ? AND version = ?", [
+        hash,
+        root,
+        version,
+      ]);
+    await setContentHash(null);
+
+    const tBlobs = Date.now();
+    await this._putBlobsConcurrent(blobPuts, (msg) => console.log(`  [${elapsed()}] ${msg}`));
+    await this.blobStore.putMeta(root, version, metaBytes);
+    console.log(`  [${elapsed()}] ${blobPuts.length} blobs written in ${Date.now() - tBlobs}ms`);
+
+    const tGraph = Date.now();
+    await this.graphDb.batch(graphStmts);
+    console.log(
+      `  [${elapsed()}] ${graphStmts.length} graph stmts committed in ${Date.now() - tGraph}ms`,
+    );
+
+    const stale = await this._deleteStaleBlobs(
+      root,
+      version,
+      blobPuts.map((b) => b.key),
+    );
+    if (stale > 0) console.log(`  [${elapsed()}] ${stale} stale blobs deleted`);
+
+    if (contentHash !== undefined) await setContentHash(contentHash);
 
     console.log(`  [${elapsed()}] ingestBundle: done`);
     return { pkg: root, version };
@@ -456,129 +474,27 @@ export class Ingester {
   }
 
   // -------------------------------------------------------------------------
-  // Two-phase ingest helpers (used by ingestBundle)
+  // Ingest helpers (used by ingestBundle)
   // -------------------------------------------------------------------------
 
-  /** Bulk DB query replaces N per-doc HEAD requests for existence checks. */
-  private async _fetchExistingBlobKeys(root: string, version: string): Promise<Set<string>> {
-    const rows = await this.graphDb.all<{ category: string; identifier: string }>(
-      "SELECT category, identifier FROM nodes WHERE package=? AND version=? AND has_blob=1",
-      [root, version],
-    );
-    return new Set(rows.map((r) => `${r.category}/${r.identifier}`));
-  }
-
-  /** One bulk JOIN query replaces N per-doc _getForwardRefs calls. */
-  private async _fetchAllForwardRefsForBundle(
-    root: string,
-    version: string,
-  ): Promise<Map<string, Map<string, Key>>> {
-    const rows = await this.graphDb.all<{
-      src_category: string;
-      src_identifier: string;
-      dest_package: string;
-      dest_version: string;
-      dest_category: string;
-      dest_identifier: string;
-    }>(
-      "SELECT n_src.category AS src_category, n_src.identifier AS src_identifier," +
-        " n_dest.package AS dest_package, n_dest.version AS dest_version," +
-        " n_dest.category AS dest_category, n_dest.identifier AS dest_identifier" +
-        " FROM links" +
-        " JOIN nodes AS n_src ON links.source = n_src.id" +
-        " JOIN nodes AS n_dest ON links.dest = n_dest.id" +
-        " WHERE n_src.package=? AND n_src.version=?",
-      [root, version],
-    );
-    const map = new Map<string, Map<string, Key>>();
-    for (const r of rows) {
-      const srcKey = `${r.src_category}/${r.src_identifier}`;
-      let inner = map.get(srcKey);
-      if (!inner) {
-        inner = new Map();
-        map.set(srcKey, inner);
-      }
-      const destKey: Key = {
-        module: r.dest_package,
-        version: r.dest_version,
-        kind: r.dest_category,
-        path: r.dest_identifier,
-      };
-      inner.set(keyStr(destKey), destKey);
-    }
-    return map;
+  /**
+   * Delete the bundle's blobs that are not in `current`. Lists the store
+   * rather than the graph, so it also finds blobs that an interrupted ingest
+   * wrote without ever recording them. Returns the number deleted.
+   */
+  private async _deleteStaleBlobs(root: string, version: string, current: Key[]): Promise<number> {
+    // list() returns normalised paths; key paths come from the bundle.
+    const keep = new Set(current.map((k) => posix.normalize(keyToPath(k))));
+    keep.add(`${root}/${version}/meta.cbor`);
+    const stale = (await this.blobStore.list(`${root}/${version}/`)).filter((p) => !keep.has(p));
+    for (const p of stale) await this.blobStore.delete(parseKeyStr(p));
+    return stale.length;
   }
 
   /**
-   * Pure (no I/O) graph-statement builder for one item.
-   *
-   * Returns stmts split into nodeStmts and linkStmts so the caller can
-   * concatenate all nodeStmts before all linkStmts in the mega-batch —
-   * guaranteeing dest nodes exist when the subquery-based insLink runs.
+   * Put blobs concurrently up to BLOB_CONCURRENCY in-flight at a time. On
+   * failure, no write is still running once this rejects.
    */
-  private _buildBatchStmts(
-    key: Key,
-    bytes: Uint8Array,
-    refs: Key[],
-    existingBlobs: Set<string>,
-    existingRefs: Map<string, Map<string, Key>>,
-    digestInput?: Uint8Array,
-  ): { nodeStmts: BatchStmt[]; linkStmts: BatchStmt[] } {
-    const blobKey = `${key.kind}/${key.path}`;
-    const isExisting = key.kind !== "assets" && existingBlobs.has(blobKey);
-    const oldRefs = isExisting
-      ? (existingRefs.get(blobKey) ?? new Map<string, Key>())
-      : new Map<string, Key>();
-
-    const digest = blake2b(digestInput ?? bytes, { dkLen: DIGEST_SIZE });
-    const newRefSet = new Set(refs.map(keyStr));
-    const addedRefs = refs.filter((r) => !oldRefs.has(keyStr(r)));
-    const removedRefs = [...oldRefs.values()].filter((k) => !newRefSet.has(keyStr(k)));
-
-    const insNode =
-      "INSERT OR IGNORE INTO nodes(package, version, category, identifier) VALUES (?, ?, ?, ?)";
-    const updBlob =
-      "UPDATE nodes SET has_blob=1, digest=? WHERE package=? AND version=? AND category=? AND identifier=?";
-    const insLink =
-      "INSERT OR IGNORE INTO links(source, dest) VALUES (" +
-      "(SELECT id FROM nodes WHERE package=? AND version=? AND category=? AND identifier=?), " +
-      "(SELECT id FROM nodes WHERE package=? AND version=? AND category=? AND identifier=?)" +
-      ")";
-    const delLink =
-      "DELETE FROM links WHERE source = " +
-      "(SELECT id FROM nodes WHERE package=? AND version=? AND category=? AND identifier=?) " +
-      "AND dest = " +
-      "(SELECT id FROM nodes WHERE package=? AND version=? AND category=? AND identifier=?)";
-
-    const nodeStmts: BatchStmt[] = [
-      { sql: insNode, params: [key.module, key.version, key.kind, key.path] },
-      { sql: updBlob, params: [digest, key.module, key.version, key.kind, key.path] },
-      ...addedRefs.map((r) => ({ sql: insNode, params: [r.module, r.version, r.kind, r.path] })),
-    ];
-    const linkStmts: BatchStmt[] = [
-      ...addedRefs.map((r) => ({
-        sql: insLink,
-        params: [key.module, key.version, key.kind, key.path, r.module, r.version, r.kind, r.path],
-      })),
-      ...removedRefs.map((r) => ({
-        sql: delLink,
-        params: [key.module, key.version, key.kind, key.path, r.module, r.version, r.kind, r.path],
-      })),
-    ];
-
-    return { nodeStmts, linkStmts };
-  }
-
-  /** Run all graph writes in DB_CHUNK_SIZE-statement slices. */
-  private async _flushGraphStmts(stmts: BatchStmt[], log?: (msg: string) => void): Promise<void> {
-    const total = stmts.length;
-    for (let i = 0; i < total; i += DB_CHUNK_SIZE) {
-      await this.graphDb.batch(stmts.slice(i, i + DB_CHUNK_SIZE));
-      log?.(`graph: ${Math.min(i + DB_CHUNK_SIZE, total)}/${total} stmts`);
-    }
-  }
-
-  /** Put blobs concurrently up to BLOB_CONCURRENCY in-flight at a time. */
   private async _putBlobsConcurrent(
     blobs: { key: Key; bytes: Uint8Array }[],
     log?: (msg: string) => void,
@@ -593,27 +509,28 @@ export class Ingester {
       while (true) {
         const i = index++;
         if (i >= total) break;
-        await store.put(blobs[i]!.key, blobs[i]!.bytes);
+        try {
+          await store.put(blobs[i]!.key, blobs[i]!.bytes);
+        } catch (err) {
+          index = total; // stop the other workers from starting more
+          throw err;
+        }
         const d = ++done;
         if (d % LOG_EVERY === 0 || d === total) log?.(`blobs: ${d}/${total}`);
       }
     };
-    await Promise.all(Array.from({ length: Math.min(BLOB_CONCURRENCY, total) }, worker));
+    const results = await Promise.allSettled(
+      Array.from({ length: Math.min(BLOB_CONCURRENCY, total) }, worker),
+    );
+    for (const r of results) if (r.status === "rejected") throw r.reason;
   }
 
-  /**
-   * Populate the node_index table with all IR nodes from the bundle.
-   * Called after ingestBundle completes; deletes prior rows for (pkg, ver)
-   * to handle re-ingest.
-   */
-  private async _populateNodeIndex(
+  /** The node_index rows of every indexed IR node in the bundle. */
+  private _collectNodeIndexRows(
     pkg: string,
     version: string,
     bundle: Record<string, unknown>,
-  ): Promise<void> {
-    // Delete prior rows for this (pkg, ver).
-    await this.graphDb.deleteNodeIndex(pkg, version);
-
+  ): NodeIndexRow[] {
     // Node types to index: the ones the viewer's image-index and node browser care about.
     const indexedNodeTypes = new Set(["Image", "Math", "Code", "Figure", "Equation"]);
 
@@ -743,14 +660,78 @@ export class Ingester {
       }
     }
 
-    // Batch-insert all rows.
-    await this.graphDb.insertNodeIndexRows(rows);
+    return rows;
   }
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/**
+ * Empty a bundle's part of the graph ahead of re-inserting it. Its nodes stay,
+ * as targets of the links other bundles have into it.
+ */
+function clearBundleStmts(pkg: string, version: string): BatchStmt[] {
+  return [
+    {
+      sql: "DELETE FROM links WHERE source IN (SELECT id FROM nodes WHERE package=? AND version=?)",
+      params: [pkg, version],
+    },
+    {
+      sql: "UPDATE nodes SET has_blob=0, digest=NULL WHERE package=? AND version=?",
+      params: [pkg, version],
+    },
+    { sql: "DELETE FROM node_index WHERE pkg=? AND ver=?", params: [pkg, version] },
+  ];
+}
+
+/** Graph statements that record one blob and its outgoing links. */
+function buildInsertStmts(
+  key: Key,
+  bytes: Uint8Array,
+  refs: Key[],
+  digestInput?: Uint8Array,
+): { nodeStmts: BatchStmt[]; linkStmts: BatchStmt[] } {
+  const digest = blake2b(digestInput ?? bytes, { dkLen: DIGEST_SIZE });
+  const insNode =
+    "INSERT OR IGNORE INTO nodes(package, version, category, identifier) VALUES (?, ?, ?, ?)";
+  const updBlob =
+    "UPDATE nodes SET has_blob=1, digest=? WHERE package=? AND version=? AND category=? AND identifier=?";
+  const insLink =
+    "INSERT OR IGNORE INTO links(source, dest) VALUES (" +
+    "(SELECT id FROM nodes WHERE package=? AND version=? AND category=? AND identifier=?), " +
+    "(SELECT id FROM nodes WHERE package=? AND version=? AND category=? AND identifier=?)" +
+    ")";
+  return {
+    nodeStmts: [
+      { sql: insNode, params: [key.module, key.version, key.kind, key.path] },
+      { sql: updBlob, params: [digest, key.module, key.version, key.kind, key.path] },
+      ...refs.map((r) => ({ sql: insNode, params: [r.module, r.version, r.kind, r.path] })),
+    ],
+    linkStmts: refs.map((r) => ({
+      sql: insLink,
+      params: [key.module, key.version, key.kind, key.path, r.module, r.version, r.kind, r.path],
+    })),
+  };
+}
+
+function insertNodeIndexStmt(row: NodeIndexRow): BatchStmt {
+  return {
+    sql:
+      "INSERT INTO node_index(pkg, ver, node_type, content, page_href, page_kind, page_qa)" +
+      " VALUES (?, ?, ?, ?, ?, ?, ?)",
+    params: [
+      row.pkg,
+      row.ver,
+      row.node_type,
+      row.content,
+      row.page_href,
+      row.page_kind,
+      row.page_qa,
+    ],
+  };
+}
 
 function toUint8(v: unknown): Uint8Array {
   if (v instanceof Uint8Array) return v;

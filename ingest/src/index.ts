@@ -5,7 +5,7 @@
  * PUT /api/bundle ingest endpoint.
  */
 
-export { Ingester, applyMigrations } from "./ingest.js";
+export { Ingester, applyMigrations, applyPragmas } from "./ingest.js";
 export type { IngestOptions, ProgressCallback } from "./ingest.js";
 
 export type { Key } from "./keys.js";
@@ -27,11 +27,7 @@ export { collectForwardRefs, collectForwardRefsFromSection } from "./visitor.js"
 
 export { deleteBundle } from "./delete-bundle.js";
 export type { DeleteBundleResult } from "./delete-bundle.js";
-export {
-  DEFAULT_VERSION_SETTINGS,
-  setVersionSettings,
-  writeVersionSettingsRow,
-} from "./version-settings.js";
+export { DEFAULT_VERSION_SETTINGS, setVersionSettings } from "./version-settings.js";
 export type { Visibility, VersionSettings } from "./version-settings.js";
 
 export { FsRawStore } from "./raw-store.js";

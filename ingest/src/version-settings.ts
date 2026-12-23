@@ -6,7 +6,7 @@
  * they survive a reingest), then mirrored into the graph DB's
  * `version_settings` table, which is what readers query.
  */
-import type { GraphDb } from "./graph-db.js";
+import type { BatchStmt, GraphDb } from "./graph-db.js";
 import type { RawStore } from "./raw-store.js";
 
 export type Visibility = "listed" | "unlisted";
@@ -18,22 +18,27 @@ export interface VersionSettings {
 
 export const DEFAULT_VERSION_SETTINGS: VersionSettings = { visibility: "listed" };
 
-/** Mirror `settings` into `version_settings` (no row when all defaults). */
-export async function writeVersionSettingsRow(
-  graphDb: GraphDb,
+/**
+ * The statement that mirrors `settings` into `version_settings` (no row when
+ * all defaults).
+ */
+export function versionSettingsStmt(
   pkg: string,
   ver: string,
   settings: VersionSettings,
-): Promise<void> {
+): BatchStmt {
   if (settings.visibility === DEFAULT_VERSION_SETTINGS.visibility) {
-    await graphDb.run("DELETE FROM version_settings WHERE module = ? AND version = ?", [pkg, ver]);
-    return;
+    return {
+      sql: "DELETE FROM version_settings WHERE module = ? AND version = ?",
+      params: [pkg, ver],
+    };
   }
-  await graphDb.run(
-    "INSERT INTO version_settings(module, version, visibility) VALUES (?, ?, ?)" +
+  return {
+    sql:
+      "INSERT INTO version_settings(module, version, visibility) VALUES (?, ?, ?)" +
       " ON CONFLICT(module, version) DO UPDATE SET visibility=excluded.visibility",
-    [pkg, ver, settings.visibility],
-  );
+    params: [pkg, ver, settings.visibility],
+  };
 }
 
 /**
@@ -49,6 +54,6 @@ export async function setVersionSettings(
 ): Promise<boolean> {
   const { graphDb, rawStore } = backends;
   if (!(await rawStore.setSettings(pkg, ver, settings))) return false;
-  await writeVersionSettingsRow(graphDb, pkg, ver, settings);
+  await graphDb.batch([versionSettingsStmt(pkg, ver, settings)]);
   return true;
 }

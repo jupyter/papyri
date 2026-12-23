@@ -39,17 +39,9 @@ export interface GraphDb {
    */
   clear(): Promise<void>;
   /**
-   * Insert rows into the node_index table (used at ingest time).
-   */
-  insertNodeIndexRows(rows: NodeIndexRow[]): Promise<void>;
-  /**
    * Query the node_index table. If nodeType is provided, filter by that type.
    */
   queryNodeIndex(pkg: string, ver: string, nodeType?: string): Promise<NodeIndexRow[]>;
-  /**
-   * Delete all node_index rows for a (pkg, ver) pair (used before re-ingest).
-   */
-  deleteNodeIndex(pkg: string, ver: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -74,8 +66,15 @@ export class SqliteGraphDb implements GraphDb {
 
   async batch(stmts: BatchStmt[]): Promise<void> {
     if (stmts.length === 0) return;
+    // An ingest runs a handful of distinct statements many thousand times in
+    // one batch; prepare each only once.
+    const prepared = new Map<string, DatabaseType.Statement>();
     const tx = this.db.transaction((items: BatchStmt[]) => {
-      for (const s of items) this.db.prepare(s.sql).run(...((s.params ?? []) as never[]));
+      for (const s of items) {
+        let stmt = prepared.get(s.sql);
+        if (!stmt) prepared.set(s.sql, (stmt = this.db.prepare(s.sql)));
+        stmt.run(...((s.params ?? []) as never[]));
+      }
     });
     tx(stmts);
   }
@@ -92,26 +91,6 @@ export class SqliteGraphDb implements GraphDb {
     ]);
   }
 
-  async insertNodeIndexRows(rows: NodeIndexRow[]): Promise<void> {
-    if (rows.length === 0) return;
-    const stmts = rows.map((row) => ({
-      sql:
-        "INSERT INTO node_index" +
-        "(pkg, ver, node_type, content, page_href, page_kind, page_qa)" +
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
-      params: [
-        row.pkg,
-        row.ver,
-        row.node_type,
-        row.content,
-        row.page_href,
-        row.page_kind,
-        row.page_qa,
-      ],
-    }));
-    await this.batch(stmts);
-  }
-
   async queryNodeIndex(pkg: string, ver: string, nodeType?: string): Promise<NodeIndexRow[]> {
     let sql =
       "SELECT pkg, ver, node_type, content, page_href, page_kind, page_qa" +
@@ -122,10 +101,6 @@ export class SqliteGraphDb implements GraphDb {
       params.push(nodeType);
     }
     return this.all<NodeIndexRow>(sql, params);
-  }
-
-  async deleteNodeIndex(pkg: string, ver: string): Promise<void> {
-    await this.run("DELETE FROM node_index WHERE pkg = ? AND ver = ?", [pkg, ver]);
   }
 
   async close(): Promise<void> {
