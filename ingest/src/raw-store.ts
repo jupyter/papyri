@@ -13,8 +13,9 @@
  *
  *   FsRawStore — Node filesystem, files at <ingest-dir>/_raw/<pkg>/<ver>.papyri.gz
  */
-import { mkdir, writeFile, readFile, readdir, rm, stat } from "node:fs/promises";
+import { readFile, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { writeFileAtomic } from "./fs-atomic.js";
 import { safeJoin } from "./fs-safe.js";
 import type { VersionSettings } from "./version-settings.js";
 
@@ -30,7 +31,11 @@ export interface RawMeta {
 }
 
 export interface RawStore {
-  /** Archive a raw .papyri.gz bundle (compressed bytes as received off the wire). */
+  /**
+   * Archive a raw .papyri.gz bundle (compressed bytes as received off the
+   * wire). Atomic: a failed or interrupted put leaves the previous archive of
+   * this version intact.
+   */
   put(pkg: string, ver: string, bytes: Uint8Array): Promise<void>;
   /** Retrieve a previously archived bundle. Returns null if absent. */
   get(pkg: string, ver: string): Promise<Uint8Array | null>;
@@ -68,15 +73,13 @@ export class FsRawStore implements RawStore {
   }
 
   async put(pkg: string, ver: string, bytes: Uint8Array): Promise<void> {
-    const p = this.fullPath(pkg, ver);
-    await mkdir(safeJoin(this.root, "_raw", pkg), { recursive: true });
     // A re-upload replaces the bytes but keeps the maintainer's settings.
     const settings = (await this.getMeta(pkg, ver))?.settings;
-    await writeFile(p, bytes);
+    await writeFileAtomic(this.root, this.fullPath(pkg, ver), bytes, { durable: true });
     // Write metadata sidecar with received timestamp (server wall-clock time)
     const meta: RawMeta = { received_at: new Date().toISOString() };
     if (settings) meta.settings = settings;
-    await writeFile(this.metaPath(pkg, ver), JSON.stringify(meta));
+    await this.putMeta(pkg, ver, meta);
   }
 
   async setSettings(pkg: string, ver: string, settings: VersionSettings): Promise<boolean> {
@@ -90,8 +93,14 @@ export class FsRawStore implements RawStore {
       received_at: new Date().toISOString(),
     };
     meta.settings = settings;
-    await writeFile(this.metaPath(pkg, ver), JSON.stringify(meta));
+    await this.putMeta(pkg, ver, meta);
     return true;
+  }
+
+  private async putMeta(pkg: string, ver: string, meta: RawMeta): Promise<void> {
+    await writeFileAtomic(this.root, this.metaPath(pkg, ver), JSON.stringify(meta), {
+      durable: true,
+    });
   }
 
   async get(pkg: string, ver: string): Promise<Uint8Array | null> {

@@ -8,8 +8,9 @@
  * — outside the (kind,path) addressing scheme, which is why it needs its
  * own helper.
  */
-import { mkdir, writeFile, readFile, stat, readdir, rm } from "node:fs/promises";
-import { join, dirname, sep } from "node:path";
+import { readFile, stat, readdir, rm } from "node:fs/promises";
+import { join, sep } from "node:path";
+import { writeFileAtomic } from "./fs-atomic.js";
 import type { Key } from "./keys.js";
 import { safeJoin } from "./fs-safe.js";
 
@@ -19,7 +20,10 @@ export function keyToPath(key: Key): string {
 }
 
 export interface BlobStore {
+  /** Create or replace a blob. Atomic: readers see the old bytes or the new. */
   put(key: Key, bytes: Uint8Array): Promise<void>;
+  /** Delete one blob. Idempotent. */
+  delete(key: Key): Promise<void>;
   get(key: Key): Promise<Uint8Array | null>;
   has(key: Key): Promise<boolean>;
   /**
@@ -63,9 +67,11 @@ export class FsBlobStore implements BlobStore {
   }
 
   async put(key: Key, bytes: Uint8Array): Promise<void> {
-    const p = this.fullPath(key);
-    await mkdir(dirname(p), { recursive: true });
-    await writeFile(p, bytes);
+    await writeFileAtomic(this.root, this.fullPath(key), bytes);
+  }
+
+  async delete(key: Key): Promise<void> {
+    await rm(this.fullPath(key), { force: true });
   }
 
   async get(key: Key): Promise<Uint8Array | null> {
@@ -88,9 +94,7 @@ export class FsBlobStore implements BlobStore {
   }
 
   async putMeta(module: string, version: string, bytes: Uint8Array): Promise<void> {
-    const p = safeJoin(this.root, module, version, "meta.cbor");
-    await mkdir(dirname(p), { recursive: true });
-    await writeFile(p, bytes);
+    await writeFileAtomic(this.root, safeJoin(this.root, module, version, "meta.cbor"), bytes);
   }
 
   async getMeta(module: string, version: string): Promise<Uint8Array | null> {
