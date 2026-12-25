@@ -352,12 +352,12 @@ class TSVisitor:
         ``name`` and optional ``uri`` children, plus a trailing ``_`` node
         carrying either ``\\`_`` (named) or ``\\`__`` (anonymous).
 
-        Bare form (``name_`` / ``name__``): leaf node with no children — the
-        trailing underscore stays in the value and is stripped at resolution
-        time, since the same lexical shape is also a Python identifier such as
-        ``np.bool_``.
+        Bare form (``name_`` / ``name__``): a ``name`` child followed directly
+        by ``_``, with no opening backtick. The trailing underscore stays in the
+        value and is stripped at resolution time, since the same lexical shape
+        is also a Python identifier such as ``np.bool_``.
         """
-        if not node.children:
+        if node.children[0].type == "name":
             return [InlineRole(self.as_text(node), None, None)]
 
         by_type = {c.type: c for c in node.children}
@@ -397,15 +397,20 @@ class TSVisitor:
         domain = None
         role_value = None
 
-        if len(node.children) == 2:
-            role, text = node.children
-            if role.type != "role" or text.type != "interpreted_text":
+        # The body is split into ``text`` and ``escape_sequence`` children.
+        # Roles such as ``:math:`` need it verbatim, so read it from the source
+        # instead: everything after the role, backticks included.
+        text_value = self.as_text(node)
+
+        roles = [c for c in node.children if c.type == "role"]
+        if roles:
+            [role] = roles
+            if role.start_byte != node.start_byte:
                 return self._text_fallback(
-                    node,
-                    "interpreted_text has unexpected child types %r",
-                    [c.type for c in node.children],
+                    node, "Role after interpreted text is not supported: %r", text_value
                 )
             role_value = self.as_text(role)
+            text_value = text_value[len(role_value) :]
             if not (role_value.startswith(":") and role_value.endswith(":")):
                 return self._text_fallback(node, "Malformed role markup %r", role_value)
             role_value = role_value[1:-1]
@@ -421,22 +426,6 @@ class TSVisitor:
                 # TODO: error for pandas.io.orc:read_orc
                 domain, role_value = role_value.split(":", 1)
 
-        elif len(node.children) == 1:
-            [text] = node.children
-            if text.type != "interpreted_text":
-                return self._text_fallback(
-                    node,
-                    "interpreted_text single child has unexpected type %r",
-                    text.type,
-                )
-        else:
-            return self._text_fallback(
-                node,
-                "interpreted_text has %d children (expected 1 or 2)",
-                len(node.children),
-            )
-
-        text_value = self.as_text(text)
         if not text_value.startswith("`"):
             return self._text_fallback(
                 node,

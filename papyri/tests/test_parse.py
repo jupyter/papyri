@@ -1059,3 +1059,46 @@ def test_error_node_block_level_wrapped_in_paragraph() -> None:
     assert "Trailing text." in text
     assert len(seen) == 1
     assert "line 3" in seen[0]
+
+
+@pytest.mark.parametrize(
+    "source, value, role",
+    [
+        ("see np.bool_ here", "np.bool_", None),
+        ("see :math:`a\\_b` here", "a\\_b", "math"),
+        ("see :func:`foo.bar` here", "foo.bar", "func"),
+        ("see `foo.bar` here", "foo.bar", None),
+    ],
+)
+def test_inline_role_value(source: str, value: str, role: str | None) -> None:
+    """Role bodies are kept verbatim, and bare names keep their underscore."""
+    section: Any
+    [section] = parse(source.encode(), "test_inline_role_value")
+    [paragraph] = section.children
+    [found] = [c for c in paragraph.children if not isinstance(c, Text)]
+    assert (found.value, getattr(found, "role", None)) == (value, role)
+
+
+def test_escaped_underscore_keeps_text() -> None:
+    """The escape is resolved, and the word before it is kept."""
+    section: Any
+    [section] = parse(rb"see np.bool\_ here", "test_escaped_underscore")
+    [paragraph] = section.children
+    assert "".join(c.value for c in paragraph.children) == "see np.bool_ here"
+
+
+def test_admonition_multiline_argument() -> None:
+    """Only the first line of the argument is the title, the rest is body."""
+    from papyri.directives import admonition_helper
+
+    directive: Any
+    [directive] = parse(
+        b".. deprecated:: 2.3\n        First `foo` line.\n\n    Second.\n", "test"
+    )[0].children
+    admonition: Any
+    [admonition] = admonition_helper(
+        "deprecated", directive.args, directive.options, directive.value
+    )
+    title, *body = admonition.children
+    assert [c.value for c in title.children] == ["deprecated 2.3"]
+    assert [type(c) for c in body] == [Paragraph, Paragraph]

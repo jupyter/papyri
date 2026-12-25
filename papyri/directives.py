@@ -6,6 +6,7 @@ import logging
 from collections.abc import Callable
 from itertools import count
 from pathlib import Path
+from textwrap import dedent
 from typing import Any
 
 from .nodes import (
@@ -188,6 +189,11 @@ def admonition_helper(
     if body_fields:
         lines = "\n".join(f":{k}: {v}" for k, v in body_fields.items())
         content = lines + ("\n\n" + content if content else "")
+    # The title is a single line. When the argument runs over several lines, the
+    # rest is the first paragraph of the body.
+    argument, _, rest = (argument or "").partition("\n")
+    if rest:
+        content = dedent(rest) + ("\n\n" + content if content else "")
     if content:
         inner = parse(content.encode(), qa="")
         if len(inner) != 1 or not isinstance(inner[0], Section):
