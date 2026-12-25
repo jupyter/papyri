@@ -21,7 +21,9 @@ dependencies = [
     "rich",
     "tomli_w",
     "tree-sitter>=0.24",
-    "py-tree-sitter-rst>=0.2.2",
+    # 0.3 changes the parse tree (named children for references, ...).
+    # Lift the cap together with the matching changes in ts.py.
+    "py-tree-sitter-rst>=0.2.2,<0.3.0",
     "tree-sitter-markdown>=0.5.1",
     "typer>=0.9",
 ]
