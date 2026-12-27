@@ -16,7 +16,13 @@
 // resolve; we treat them as null up-front.
 
 import type { GraphDb } from "papyri-ingest";
-import { resolveRefs, resolveExternalRefs, refKey, type RefTuple } from "../../shared/lib/graph.ts";
+import {
+  resolveRefs,
+  resolveExternalRefs,
+  refKey,
+  type LabelledRef,
+  type RefTuple,
+} from "../../shared/lib/graph.ts";
 import { linkForLocalRef, linkForRef } from "../../shared/lib/links.ts";
 import { collectNodes, type IRNode } from "../../shared/lib/ir-reader.ts";
 
@@ -36,18 +42,13 @@ export type XRefResolver = (
   raw: unknown
 ) => { url: string; label: string; external?: boolean } | null;
 
-export interface DetailedXref {
-  value: string;
-  ref: RefTuple;
-}
-
 /**
  * Walk a decoded doc and return every CrossRef as `{value, ref}`. Includes
  * the display text alongside the ref-tuple so callers can report unresolved
  * refs with a human-readable label.
  */
-export function collectXrefsDetailed(node: unknown): DetailedXref[] {
-  const out: DetailedXref[] = [];
+export function collectXrefsDetailed(node: unknown): LabelledRef[] {
+  const out: LabelledRef[] = [];
   for (const n of collectNodes(node, new Set(["CrossRef"]))) {
     const xn = n as IRNode as XRefShape;
     const ref = xn.reference;
@@ -69,8 +70,8 @@ export function collectXrefsDetailed(node: unknown): DetailedXref[] {
  * a page that isn't here — so the validate page reports these separately and
  * more loudly than ordinary not-yet-ingested cross-package refs.
  */
-export function collectLocalXrefsDetailed(node: unknown, pkg: string, ver: string): DetailedXref[] {
-  const out: DetailedXref[] = [];
+export function collectLocalXrefsDetailed(node: unknown, pkg: string, ver: string): LabelledRef[] {
+  const out: LabelledRef[] = [];
   for (const n of collectNodes(node, new Set(["CrossRef"]))) {
     const xn = n as IRNode as XRefShape;
     const ref = xn.reference;
@@ -79,26 +80,6 @@ export function collectLocalXrefsDetailed(node: unknown, pkg: string, ver: strin
     out.push({
       value: xn.value ?? ref.path,
       ref: { pkg, ver, kind: ref.kind, path: ref.path },
-    });
-  }
-  return out;
-}
-
-/** Walk a decoded doc and return every CrossRef ref-tuple it points at. */
-export function collectXrefs(node: unknown): RefTuple[] {
-  const out: RefTuple[] = [];
-  for (const n of collectNodes(node, new Set(["CrossRef"]))) {
-    const ref = (n as IRNode as XRefShape).reference;
-    if (!ref || !ref.path || !ref.kind) continue;
-    // LocalRef carries no (module, version) — it's resolved against the page
-    // context (current pkg/ver); see collectLocalRefs.
-    if (isLocalRef(ref)) continue;
-    if (ref.module === "current-module" || ref.kind === "to-resolve") continue;
-    out.push({
-      pkg: ref.module!,
-      ver: ref.version ?? "?",
-      kind: ref.kind,
-      path: ref.path,
     });
   }
   return out;
@@ -143,15 +124,15 @@ export async function buildXrefResolver(
   pkg: string,
   ver: string
 ): Promise<XRefResolver> {
-  const refs = collectXrefs(doc);
+  const refs = collectXrefsDetailed(doc);
   // LocalRefs resolve against the page's own bundle; batch them alongside the
   // cross-package refs so we can verify the target exists before linking.
   const localRefs = collectLocalRefs(doc, pkg, ver);
-  const resolved = await resolveRefs(graphDb, [...refs, ...localRefs]);
+  const resolved = await resolveRefs(graphDb, [...refs.map((r) => r.ref), ...localRefs]);
   // Refs that don't resolve to an ingested bundle may still be linkable
   // against an external (intersphinx) inventory — e.g. a ref to numpy when
   // no numpy DocBundle has been uploaded.
-  const unresolved = refs.filter((r) => !resolved.has(refKey(r)));
+  const unresolved = refs.filter((r) => !resolved.has(refKey(r.ref)));
   const external = await resolveExternalRefs(graphDb, unresolved);
   return (raw: unknown) => {
     const n = raw as XRefShape | null;

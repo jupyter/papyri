@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { SqliteGraphDb, registerProject, storeInventory, unloadProject } from "papyri-ingest";
-import { resolveExternalRefs, refKey, type RefTuple } from "../src/shared/lib/graph.ts";
+import {
+  externalCandidates,
+  resolveExternalRefs,
+  refKey,
+  type RefTuple,
+} from "../src/shared/lib/graph.ts";
 
 function makeDb(path: string): InstanceType<typeof Database> {
   const db = new Database(path);
@@ -48,7 +53,7 @@ describe("resolveExternalRefs", () => {
 
     // gen emits RefInfo.path in full-qual colon form.
     const ref: RefTuple = { pkg: "numpy", ver: "*", kind: "api", path: "numpy.linalg:inv" };
-    const out = await resolveExternalRefs(graphDb, [ref]);
+    const out = await resolveExternalRefs(graphDb, [{ value: "", ref }]);
     expect(out.get(refKey(ref))).toBe(
       "https://numpy.org/doc/stable/reference/generated/numpy.linalg.inv.html#numpy.linalg.inv"
     );
@@ -84,7 +89,7 @@ describe("resolveExternalRefs", () => {
       kind: "api",
       path: "collections.abc:Mapping",
     };
-    const out = await resolveExternalRefs(graphDb, [ref]);
+    const out = await resolveExternalRefs(graphDb, [{ value: "", ref }]);
     expect(out.get(refKey(ref))).toBe(
       "https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping"
     );
@@ -118,7 +123,7 @@ describe("resolveExternalRefs", () => {
     }
 
     const ref: RefTuple = { pkg: "numpy", ver: "*", kind: "api", path: "thing:Widget" };
-    const out = await resolveExternalRefs(graphDb, [ref]);
+    const out = await resolveExternalRefs(graphDb, [{ value: "", ref }]);
     // The `numpy` inventory wins because its project name matches ref.pkg.
     expect(out.get(refKey(ref))).toBe("https://numpy.org/doc/stable/thing.html#thing.Widget");
   });
@@ -203,7 +208,7 @@ describe("resolveExternalRefs", () => {
     );
     expect(objs?.n).toBe(0);
     const ref: RefTuple = { pkg: "numpy", ver: "*", kind: "api", path: "numpy:linspace" };
-    expect((await resolveExternalRefs(graphDb, [ref])).has(refKey(ref))).toBe(false);
+    expect((await resolveExternalRefs(graphDb, [{ value: "", ref }])).has(refKey(ref))).toBe(false);
 
     // Project row kept (with base URL) but reset to unloaded.
     const proj = await graphDb.get<{
@@ -255,7 +260,7 @@ describe("resolveExternalRefs", () => {
     expect(objs?.n).toBe(0);
 
     const ref: RefTuple = { pkg: "numpy", ver: "*", kind: "api", path: "numpy:linspace" };
-    expect((await resolveExternalRefs(graphDb, [ref])).has(refKey(ref))).toBe(false);
+    expect((await resolveExternalRefs(graphDb, [{ value: "", ref }])).has(refKey(ref))).toBe(false);
   });
 
   it("prefers the py domain and indexed priority; returns nothing for a miss", async () => {
@@ -282,8 +287,43 @@ describe("resolveExternalRefs", () => {
 
     const hit: RefTuple = { pkg: "python", ver: "*", kind: "api", path: "open" };
     const miss: RefTuple = { pkg: "python", ver: "*", kind: "api", path: "nope" };
-    const out = await resolveExternalRefs(graphDb, [hit, miss]);
+    const out = await resolveExternalRefs(graphDb, [
+      { value: "", ref: hit },
+      { value: "", ref: miss },
+    ]);
     expect(out.get(refKey(hit))).toBe("https://docs.python.org/3/library/functions.html#open");
     expect(out.has(refKey(miss))).toBe(false);
+  });
+});
+
+describe("externalCandidates", () => {
+  const names = (value: string, path: string) =>
+    externalCandidates({
+      value,
+      ref: { pkg: path.split(/[.:]/)[0]!, ver: "?", kind: "module", path },
+    });
+
+  it("strips builtins., which inventories omit", () => {
+    expect(names("repr", "builtins:repr")).toEqual(["repr"]);
+  });
+
+  it("falls back to the public name the author wrote", () => {
+    expect(names("os.getcwd()", "posix:getcwd")).toEqual(["posix.getcwd", "os.getcwd"]);
+    expect(names("json.JSONEncoder", "json.encoder:JSONEncoder")).toEqual([
+      "json.encoder.JSONEncoder",
+      "json.JSONEncoder",
+    ]);
+  });
+
+  it("drops the underscore of a private top-level module", () => {
+    expect(names("ContextVar", "_contextvars:ContextVar")).toEqual([
+      "_contextvars.ContextVar",
+      "contextvars.ContextVar",
+    ]);
+  });
+
+  it("never looks up a bare display text", () => {
+    // `~mypkg.open` displays as "open"; it is not the builtin.
+    expect(names("open", "mypkg:open")).toEqual(["mypkg.open"]);
   });
 });

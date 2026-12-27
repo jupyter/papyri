@@ -72,13 +72,20 @@ top-level module (``pathlib``, ``json``, ``collections``). A resolved external
 link renders as an ``external`` xref with a trailing arrow; a name that is in
 no registered inventory stays unresolved, like any other cross-package miss.
 
+Some objects are defined in a private module: ``os.getcwd`` is really
+``posix.getcwd``, and ``io.StringIO`` is ``_io.StringIO``. When the defining
+name is in no inventory, the viewer tries the name as written, so these link
+too:
+
+- Function: :func:`os.getcwd`
+- Function: :func:`os.path.join`
+- Class: :class:`io.StringIO`
+
 .. rubric:: Not supported
 
-- **C-accelerated stdlib objects.** A reference resolves via the object's real
-  defining module, which for C-accelerated callables is a private module:
-  ``os.getcwd`` resolves to ``posix.getcwd`` and ``os.path.join`` to
-  ``posixpath.join``, neither of which matches the public name on
-  docs.python.org. Prefer pure-Python targets (as above) for external links.
+- **Shortened names from a renamed module.** ``~os.getcwd`` keeps only
+  ``getcwd`` as its text, which is too ambiguous to look up. Write the full
+  name instead.
 
 External links
 --------------

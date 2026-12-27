@@ -1,6 +1,7 @@
 ---
 // Admin: external intersphinx inventories + render-time resolver explorer.
 import { getBackends } from "../../../../shared/lib/backends.ts";
+import { externalCandidates } from "../../../../shared/lib/graph.ts";
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import ExternalInventoryPanel, {
   type ExternalProject,
@@ -38,6 +39,7 @@ const objQ = (Astro.url.searchParams.get("obj_q") ?? "").trim();
 const objProject = (Astro.url.searchParams.get("obj_project") ?? "").trim();
 const probeModule = (Astro.url.searchParams.get("probe_module") ?? "").trim();
 const probePath = (Astro.url.searchParams.get("probe_path") ?? "").trim();
+const probeValue = (Astro.url.searchParams.get("probe_value") ?? "").trim();
 
 const OBJ_LIMIT = 100;
 let objResults: ExtObjRow[] = [];
@@ -58,24 +60,31 @@ if (objQ) {
   if (objTruncated) objResults = objResults.slice(0, OBJ_LIMIT);
 }
 
-// Resolve probe — mirrors resolveExternalRefs() in shared/lib/graph.ts exactly so it
-// reports what the renderer would actually do, including the `:` → `.`
-// normalisation and the project-name-as-module-preference tie-break.
-let probeName: string | null = null;
+// Resolve probe — mirrors resolveExternalRefs() in shared/lib/graph.ts so it
+// reports what the renderer would actually do: same candidate names, same
+// project-name-as-module-preference tie-break.
+let probeNames: string[] = [];
 let probeWinner: ExtObjRow | null = null;
 let probeAll: ExtObjRow[] = [];
 if (probePath) {
-  probeName = probePath.replace(/:/g, ".");
-  probeWinner =
-    (await graphDb.get<ExtObjRow>(
-      "SELECT project, name, domain, role, priority, uri FROM external_objects WHERE name=? " +
-        "ORDER BY (project=?) DESC, (domain='py') DESC, (priority>=0) DESC, priority ASC LIMIT 1",
-      [probeName, probeModule]
-    )) ?? null;
-  probeAll = await graphDb.all<ExtObjRow>(
-    "SELECT project, name, domain, role, priority, uri FROM external_objects WHERE name=? ORDER BY project",
-    [probeName]
-  );
+  probeNames = externalCandidates({
+    value: probeValue,
+    ref: { pkg: probeModule, ver: "?", kind: "module", path: probePath },
+  });
+  for (const name of probeNames) {
+    probeWinner ??=
+      (await graphDb.get<ExtObjRow>(
+        "SELECT project, name, domain, role, priority, uri FROM external_objects WHERE name=? " +
+          "ORDER BY (project=?) DESC, (domain='py') DESC, (priority>=0) DESC, priority ASC LIMIT 1",
+        [name, probeModule]
+      )) ?? null;
+    probeAll.push(
+      ...(await graphDb.all<ExtObjRow>(
+        "SELECT project, name, domain, role, priority, uri FROM external_objects WHERE name=? ORDER BY project",
+        [name]
+      ))
+    );
+  }
 }
 ---
 
@@ -89,8 +98,8 @@ if (probePath) {
     <h2>External inventory explorer <span class="admin-debug-tag">debug</span></h2>
     <p class="ext-dbg-desc">
       Inspect the parsed intersphinx tables and test how a cross-package reference resolves. The
-      probe mirrors the render-time resolver in <code>resolveExternalRefs()</code> exactly — including
-      the <code>:</code>→<code>.</code> name normalisation and the project-name-as-module tie-break.
+      probe mirrors the render-time resolver in <code>resolveExternalRefs()</code>: it tries the
+      same names, in the same order, with the same project-name-as-module tie-break.
     </p>
 
     <h3>Resolve probe</h3>
@@ -108,6 +117,10 @@ if (probePath) {
           placeholder="collections.abc:Mapping"
         />
       </label>
+      <label>
+        Display text (<code>CrossRef.value</code>, optional)
+        <input type="text" name="probe_value" value={probeValue} placeholder="io.StringIO" />
+      </label>
       <input type="hidden" name="obj_q" value={objQ} />
       <input type="hidden" name="obj_project" value={objProject} />
       <button class="ext-inv-btn" type="submit">Resolve</button>
@@ -116,12 +129,13 @@ if (probePath) {
       probePath && (
         <div class="ext-dbg-probe">
           <p>
-            Normalised name: <code>{probeName}</code> · module preference:{" "}
+            Names tried: <code>{probeNames.join(", ")}</code> · module preference:{" "}
             <code>{probeModule || "—"}</code>
           </p>
           {probeWinner ? (
             <p class="ext-dbg-hit">
-              ✓ resolves via project <code>{probeWinner.project}</code> →{" "}
+              ✓ <code>{probeWinner.name}</code> resolves via project{" "}
+              <code>{probeWinner.project}</code> →{" "}
               <a class="ext-inv-url" href={probeWinner.uri}>
                 {probeWinner.uri}
               </a>
@@ -131,13 +145,12 @@ if (probePath) {
           )}
           {probeAll.length > 0 ? (
             <>
-              <p class="ext-dbg-sub">
-                Inventories carrying <code>{probeName}</code>:
-              </p>
+              <p class="ext-dbg-sub">Matching inventory entries:</p>
               <table class="ext-inv-table">
                 <thead>
                   <tr>
                     <th>Project</th>
+                    <th>Name</th>
                     <th>Domain</th>
                     <th>Role</th>
                     <th>Priority</th>
@@ -149,6 +162,9 @@ if (probePath) {
                     <tr>
                       <td>
                         <code>{o.project}</code>
+                      </td>
+                      <td>
+                        <code>{o.name}</code>
                       </td>
                       <td>{o.domain}</td>
                       <td>{o.role}</td>
@@ -164,9 +180,7 @@ if (probePath) {
               </table>
             </>
           ) : (
-            <p class="ext-dbg-sub">
-              The name <code>{probeName}</code> is not in any registered inventory.
-            </p>
+            <p class="ext-dbg-sub">None of these names is in any registered inventory.</p>
           )}
         </div>
       )
@@ -184,6 +198,7 @@ if (probePath) {
       </label>
       <input type="hidden" name="probe_module" value={probeModule} />
       <input type="hidden" name="probe_path" value={probePath} />
+      <input type="hidden" name="probe_value" value={probeValue} />
       <button class="ext-inv-btn" type="submit">Search</button>
     </form>
     {

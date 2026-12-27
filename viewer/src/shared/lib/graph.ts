@@ -99,16 +99,46 @@ interface ExternalRow {
   uri: string;
 }
 
+/** A cross-package ref plus the display text its author wrote. */
+export interface LabelledRef {
+  /** `CrossRef.value`. */
+  value: string;
+  ref: RefTuple;
+}
+
+const DOTTED_NAME = /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)+$/;
+
+/**
+ * Inventory names to look a ref up under, best first.
+ *
+ * `ref.path` names the module that *defines* the object, while an inventory
+ * lists the public name. The two differ for much of the stdlib (`io.StringIO`
+ * is defined in `_io`, `os.getcwd` in `posix`), hence the fallbacks:
+ *
+ *   1. the dotted path, without `builtins.`: inventories list `repr`;
+ *   2. the display text, when it is a dotted name. A bare word is not enough:
+ *      `~mypkg.open` displays as `open` and must not link to the builtin;
+ *   3. the path without the leading underscore of a private top-level module
+ *      (`_contextvars.Context`), for `~`-shortened display text.
+ */
+export function externalCandidates({ value, ref }: LabelledRef): string[] {
+  const dotted = ref.path.replace(/:/g, ".");
+  const out = [dotted.replace(/^builtins\./, "")];
+  const label = value.replace(/^~/, "").replace(/\(\)$/, "");
+  if (DOTTED_NAME.test(label)) out.push(label);
+  if (/^_[A-Za-z]\w*\./.test(dotted)) out.push(dotted.slice(1));
+  return [...new Set(out)];
+}
+
 /**
  * Resolve refs against the external (intersphinx) inventory tables — the
  * fallback for cross-package refs that point at a project which does NOT
  * publish a papyri bundle (numpy, the Python stdlib, …). Returns a map keyed
  * by `refKey` → absolute external URL.
  *
- * Matching is by **object name**, like real intersphinx: `ref.path` is the
- * gen-time `RefInfo.path` in full-qual colon form (`numpy.linalg:inv`), which
- * we normalise to the dotted Sphinx name (`numpy.linalg.inv`) and look up
- * across *every* registered inventory.
+ * Matching is by **object name**, like real intersphinx: the names from
+ * `externalCandidates` are looked up in order across *every* registered
+ * inventory, and the first one found wins.
  *
  * We deliberately do NOT constrain the lookup to `project = ref.pkg`. Gen sets
  * `RefInfo.module` to the object's real top-level defining module — `pathlib`,
@@ -128,30 +158,22 @@ interface ExternalRow {
  */
 export async function resolveExternalRefs(
   graphDb: GraphDb,
-  refs: RefTuple[]
+  refs: LabelledRef[]
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   await Promise.all(
     refs.map(async (r) => {
-      const dotName = r.path.replace(/:/g, ".");
-      // Python's stdlib objects.inv uses bare names for builtins: "repr" not
-      // "builtins.repr", "True" not "builtins.True".  Gen emits the full
-      // "builtins:name" path so the module field is correct; here we also
-      // probe the bare form so a registered "python" inventory resolves them.
-      const bareName = dotName.startsWith("builtins.") ? dotName.slice("builtins.".length) : null;
-      const row =
-        bareName !== null
-          ? await graphDb.get<ExternalRow>(
-              "SELECT uri FROM external_objects WHERE name IN (?,?) " +
-                "ORDER BY (project=?) DESC, (domain='py') DESC, (priority>=0) DESC, priority ASC LIMIT 1",
-              [dotName, bareName, r.pkg]
-            )
-          : await graphDb.get<ExternalRow>(
-              "SELECT uri FROM external_objects WHERE name=? " +
-                "ORDER BY (project=?) DESC, (domain='py') DESC, (priority>=0) DESC, priority ASC LIMIT 1",
-              [dotName, r.pkg]
-            );
-      if (row?.uri) out.set(refKey(r), row.uri);
+      for (const name of externalCandidates(r)) {
+        const row = await graphDb.get<ExternalRow>(
+          "SELECT uri FROM external_objects WHERE name=? " +
+            "ORDER BY (project=?) DESC, (domain='py') DESC, (priority>=0) DESC, priority ASC LIMIT 1",
+          [name, r.ref.pkg]
+        );
+        if (row?.uri) {
+          out.set(refKey(r.ref), row.uri);
+          return;
+        }
+      }
     })
   );
   return out;

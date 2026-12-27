@@ -430,12 +430,6 @@ layers. Do not write CBOR into the bundle directory or JSON into the artifact.
   bodies are spliced in as raw source `Text` (roles like
   ``:class:`numpy.ndarray``` inside a substitution bypass inline parsing
   and ref classification — run them through the inline parser).
-- **Builtin ref resolution at gen time.** Ship a Python-builtins bundle shim (a
-  minimal DocBundle registering every builtin as a `RefInfo`); `papyri gen`
-  emits builtin refs as ordinary cross-refs and ingest resolves them against the
-  shim like any package — no special-casing in the resolver. (The intersphinx
-  inventory already covers stdlib links via CPython's `objects.inv`; the shim is
-  the gen-time alternative for builtins specifically.)
 - **Remaining pack/lint unification.** The core of the 2026-07 review
   finding is closed: `make_artifact_from_dir` runs the lint checks
   (substitution nodes and `DocstringSentinel` placeholders always fail;
@@ -1406,3 +1400,7 @@ Findings are filed as open work above; what landed in this pass:
 - External (intersphinx) linking: `POST /api/inventory` +
   `ingest/src/inventory.ts` parser + `0001_external_inventory.sql` +
   `resolveExternalRefs` (`xref.ts`); admin UI `ExternalInventoryPanel.tsx`.
+  Builtins and the stdlib resolve this way, from CPython's inventory; no
+  stand-in bundle is needed. `externalCandidates` (`graph.ts`) also tries the
+  name the author wrote, since gen records the private defining module
+  (`_io:StringIO`, `posix:getcwd`).

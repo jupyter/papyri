@@ -13,12 +13,12 @@ import {
   resolveRefs,
   resolveExternalRefs,
   refKey,
+  type LabelledRef,
   type RefTuple,
 } from "../../../../../../shared/lib/graph.ts";
 import {
   collectXrefsDetailed,
   collectLocalXrefsDetailed,
-  type DetailedXref,
 } from "../../../../../../docs/lib/xref.ts";
 import { walkBundle, type PageRef } from "../../../../../../shared/lib/bundle-walk.ts";
 import { linkForBundle } from "../../../../../../shared/lib/links.ts";
@@ -35,11 +35,11 @@ if (!actualVer) return new Response(`Package ${pkg} not found`, { status: 404 })
 // ref that doesn't resolve is a *broken build*, not an awaiting-ingest miss.
 interface PageEntry {
   page: PageRef;
-  refs: DetailedXref[];
-  localRefs: DetailedXref[];
+  refs: LabelledRef[];
+  localRefs: LabelledRef[];
 }
 const entries: PageEntry[] = [];
-const allRefs: RefTuple[] = [];
+const allRefs: LabelledRef[] = [];
 const allLocalRefs: RefTuple[] = [];
 
 await walkBundle(
@@ -51,7 +51,7 @@ await walkBundle(
     const localRefs = collectLocalXrefsDetailed(doc, pkg, actualVer);
     if (refs.length > 0 || localRefs.length > 0) {
       entries.push({ page, refs, localRefs });
-      allRefs.push(...refs.map((d) => d.ref));
+      allRefs.push(...refs);
       allLocalRefs.push(...localRefs.map((d) => d.ref));
     }
     return true; // never stop early
@@ -60,13 +60,13 @@ await walkBundle(
 );
 
 // Batch-resolve all refs in one pass.
-const resolved = await resolveRefs(graphDb, [...allRefs, ...allLocalRefs]);
-const stillUnresolved = allRefs.filter((r) => !resolved.has(refKey(r)));
+const resolved = await resolveRefs(graphDb, [...allRefs.map((d) => d.ref), ...allLocalRefs]);
+const stillUnresolved = allRefs.filter((d) => !resolved.has(refKey(d.ref)));
 const external = await resolveExternalRefs(graphDb, stillUnresolved);
 
 interface PageItems {
   page: PageRef;
-  items: DetailedXref[];
+  items: LabelledRef[];
 }
 
 // Dangling local refs: same-bundle targets that aren't in the bundle. These
