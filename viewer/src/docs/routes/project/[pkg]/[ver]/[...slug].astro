@@ -18,6 +18,7 @@ import {
   qualnameParts,
 } from "../../../../../shared/lib/qualname.ts";
 import IrNode from "../../../../components/IrNode.astro";
+import ClassInfo from "../../../../components/ClassInfo.astro";
 import Signature from "../../../../components/Signature.astro";
 import InlineMemberDoc from "../../../../components/InlineMemberDoc.astro";
 import QualnameDocSections from "../../../../components/QualnameDocSections.astro";
@@ -208,6 +209,8 @@ const crumbs = qualnameAncestors(qualname).map((qa) => ({
       </section>
     ) : null
   }
+
+  {doc.class_info ? <ClassInfo info={doc.class_info} resolveXref={resolveXref} /> : null}
 
   <QualnameDocSections view={view} resolveXref={resolveXref} />
 

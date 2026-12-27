@@ -170,6 +170,7 @@ describe("encode + decode round-trip", () => {
       qa: "mymodule",
       arbitrary: [],
       local_refs: [],
+      class_info: null,
     };
     const bytes = encode(doc);
     const back = decode<TypedNode>(bytes);
@@ -222,6 +223,7 @@ describe("generatedDocToIngested", () => {
       references: null,
       arbitrary: [],
       local_refs: ["someref"],
+      class_info: null,
       // qa is NOT a field on GeneratedDoc; it's passed explicitly
     };
   }

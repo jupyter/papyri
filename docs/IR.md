@@ -105,6 +105,11 @@ Key fields of `GeneratedDoc`:
 - `signature: Optional[SignatureNode]` — structured callable signature
   (see `papyri/signature.py`).
 - `references: Optional[List[str]]` — explicit cross-reference targets.
+- `class_info: Optional[ClassInfo]` — set exactly when the object is a
+  class: `bases`, its direct superclasses in declaration order without
+  `object`, and `metaclass`, null when it is `type`. Names are fully
+  qualified. Each entry is a `CrossRef`, or an `InlineCode` when the class
+  has no page to link to (private, excluded, or local to a function).
 - `arbitrary: List[Section]` — trailing sections that are not standard
   numpydoc sections (module-level narrative, etc.).
 
@@ -212,6 +217,7 @@ for the authoritative list):
 | 4062 | `Image`            | `nodes.py`   |
 | 4063 | `CitationReference` | `nodes.py`  | `label: str` |
 | 4064 | `Citation`         | `nodes.py`   | `label: str`, `children: list[Paragraph]` |
+| 4073 | `ClassInfo`        | `nodes.py`   | `bases: tuple[CrossRef \| InlineCode, ...]`, `metaclass: CrossRef \| InlineCode \| None` |
 | 4444 | `tuple` (built-in) | `nodes.py`   |
 
 Tag `4444` is a special case: `register(tuple)(4444)` at the top of

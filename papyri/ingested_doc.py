@@ -22,6 +22,7 @@ from typing import Any
 from .doc import _OrderedDictProxy
 from .node_base import Node, register
 from .nodes import (
+    ClassInfo,
     Section,
     SeeAlsoItem,
 )
@@ -51,6 +52,7 @@ class IngestedDoc(Node):
         "_ordered_sections",
         "aliases",
         "arbitrary",
+        "class_info",
         "example_section_data",
         "item_file",
         "item_line",
@@ -75,6 +77,7 @@ class IngestedDoc(Node):
     qa: str
     arbitrary: list[Section]
     local_refs: list[str]
+    class_info: ClassInfo | None
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -93,4 +96,6 @@ class IngestedDoc(Node):
 
     @classmethod
     def new(cls) -> IngestedDoc:
-        return cls({}, [], None, None, None, [], None, None, None, None, None, None, [])
+        return cls(
+            {}, [], None, None, None, [], None, None, None, None, None, None, [], None
+        )

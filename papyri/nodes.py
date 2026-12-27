@@ -1113,6 +1113,24 @@ class DefListItem(Node):
         self.validate()
 
 
+@register(4073)
+class ClassInfo(Node):
+    """How a class was declared: its direct bases and its metaclass.
+
+    ``bases`` keeps declaration order and leaves out ``object``;
+    ``metaclass`` is ``None`` for the default, ``type``.  Names are fully
+    qualified (``module:qualname``).  A class that has a page to link to, in
+    this bundle or another one, is a ``CrossRef``; one that cannot (private
+    or excluded from this bundle, or local to a function) is ``InlineCode``.
+
+    Only direct bases are recorded: the full MRO depends on which versions of
+    other packages were installed when the bundle was generated.
+    """
+
+    bases: tuple[CrossRef | InlineCode, ...]
+    metaclass: CrossRef | InlineCode | None
+
+
 @register(4028)
 class SeeAlsoItem(Node):
     name: CrossRef

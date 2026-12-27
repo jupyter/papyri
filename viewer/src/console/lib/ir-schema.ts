@@ -126,6 +126,16 @@ export const IR_SCHEMA: IRSchema = {
       types: ["string"],
     },
   },
+  ClassInfo: {
+    bases: {
+      array: true,
+      types: ["CrossRef", "InlineCode", "[]"],
+    },
+    metaclass: {
+      array: false,
+      types: ["CrossRef", "InlineCode", "null"],
+    },
+  },
   Code: {
     execution_status: {
       array: false,

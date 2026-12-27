@@ -70,6 +70,7 @@ export const IR_TYPE_NAMES: readonly string[] = [
   "TableCell",
   "ParamRef",
   "DocstringSentinel",
+  "ClassInfo",
 ] as const;
 
 /** Lower-cased slug for a type name, e.g. "Paragraph" → "paragraph". */

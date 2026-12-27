@@ -40,7 +40,7 @@ import tempfile
 import traceback
 import warnings
 from collections import defaultdict, deque
-from collections.abc import Callable
+from collections.abc import Callable, Set
 from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
@@ -87,11 +87,14 @@ from .errors import (
 )
 from .executors import BlockExecutor
 from .nodes import (
+    ClassInfo,
+    CrossRef,
     DocParam,
     DocstringSentinel,
     Figure,
     GenCode,
     GenToken,
+    InlineCode,
     LocalRef,
     NumpydocExample,
     NumpydocSeeAlso,
@@ -792,6 +795,29 @@ class PapyriDocTestRunner(doctest.DocTestRunner):
         if current_code:
             acc.append(current_code)
         return Section(acc, None)
+
+
+def _class_ref(cls: type, known_qas: Set[str], root: str) -> CrossRef | InlineCode:
+    """Refer to ``cls`` from a page of the ``root`` bundle; see ``ClassInfo``."""
+    qa = full_qual(cls)
+    assert qa is not None, cls
+    if qa in known_qas:
+        return CrossRef(qa, LocalRef("module", qa), "module")
+    module = qa.split(":")[0].split(".")[0]
+    if module == root or "<locals>" in qa:
+        return InlineCode(qa)
+    return CrossRef(qa, RefInfo(module, "?", "module", qa), "module")
+
+
+def _class_info(cls: type, known_qas: Set[str], root: str) -> ClassInfo:
+    return ClassInfo(
+        bases=tuple(
+            _class_ref(b, known_qas, root) for b in cls.__bases__ if b is not object
+        ),
+        metaclass=(
+            None if type(cls) is type else _class_ref(type(cls), known_qas, root)
+        ),
+    )
 
 
 class Gen:
@@ -2022,6 +2048,7 @@ class Gen:
             }
         )
         self._known_refs = known_refs
+        known_qas = frozenset(collected)
         # Narrative link targets, so API docstrings can resolve :ref: labels
         # defined in the prose docs (e.g. numpy's `ufuncs.kwargs`).
         _, doc_targets, external_targets, _ = self._scan_narrative_sources()
@@ -2222,6 +2249,9 @@ class Gen:
                 # writing into the dict the rebind had just orphaned.
                 for _k in list(doc_blob._content):
                     doc_blob._content[_k] = dv.visit(doc_blob._content[_k])
+
+                if isinstance(target_item, type):
+                    doc_blob.class_info = _class_info(target_item, known_qas, self.root)
 
                 doc_blob.see_also = tuple(
                     sorted(set(doc_blob.see_also), key=lambda sa: sa.name.value)

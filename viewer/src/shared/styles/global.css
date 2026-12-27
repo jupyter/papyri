@@ -390,6 +390,24 @@ header.qa-header .source {
   color: var(--fg-muted);
 }
 
+dl.class-info {
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}
+dl.class-info > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.75rem;
+}
+dl.class-info dt {
+  min-width: 5rem;
+  color: var(--fg-muted);
+}
+dl.class-info dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 section.signature,
 section.doc-section,
 section.aliases {

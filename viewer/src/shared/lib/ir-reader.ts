@@ -230,6 +230,15 @@ export interface SignatureNodeT {
   target_name: string;
 }
 
+/** Direct bases (without `object`) and non-default metaclass of a class. */
+export interface ClassInfoT {
+  __type: "ClassInfo";
+  __tag: 4073;
+  /** `CrossRef`, or `InlineCode` when the class has no page to link to. */
+  bases: IRNode[];
+  metaclass: IRNode | null;
+}
+
 export interface IngestedDoc {
   __type: "IngestedDoc";
   __tag: 4010;
@@ -245,6 +254,7 @@ export interface IngestedDoc {
   references: string[] | null;
   qa: string;
   arbitrary: SectionNode[];
+  class_info: ClassInfoT | null;
 }
 
 /** Decode raw CBOR bytes (re-export of papyri-ingest's decoder). */

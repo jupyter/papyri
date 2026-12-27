@@ -1,0 +1,40 @@
+---
+import type { ClassInfoT } from "../../shared/lib/ir-reader.ts";
+import { classInfoRows } from "../lib/class-info.ts";
+import type { XRefResolver } from "../lib/xref.ts";
+
+interface Props {
+  info: ClassInfoT;
+  resolveXref: XRefResolver;
+}
+
+const { info, resolveXref } = Astro.props;
+const rows = classInfoRows(info, resolveXref);
+---
+
+{
+  rows.length > 0 ? (
+    <dl class="class-info">
+      {rows.map((row) => (
+        <div>
+          <dt>{row.title}</dt>
+          {row.classes.map((c) => (
+            <dd title={c.qualname}>
+              {c.url ? (
+                <a
+                  class:list={["xref", { external: c.external }]}
+                  href={c.url}
+                  rel={c.external ? "noopener noreferrer" : undefined}
+                >
+                  <code>{c.label}</code>
+                </a>
+              ) : (
+                <code>{c.label}</code>
+              )}
+            </dd>
+          ))}
+        </div>
+      ))}
+    </dl>
+  ) : null
+}

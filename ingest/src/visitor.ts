@@ -87,7 +87,7 @@ function forwardRefKeys(subtree: AnyValue): Key[] {
 /**
  * Extract all forward-reference Keys from a decoded IngestedDoc.
  *
- * Only the section-bearing fields are walked. The doc's other fields
+ * Only the fields that can hold references are walked. The doc's other fields
  * (signature, references, aliases, qa, …) hold strings/primitives, never
  * RefInfo/Figure nodes, so excluding them keeps signature type strings out
  * of the forward-ref graph even if they later become structured.
@@ -101,6 +101,7 @@ export function collectForwardRefs(doc: IRNode): Key[] {
   if (d.example_section_data) subtrees.push(d.example_section_data);
   if (Array.isArray(d.arbitrary)) subtrees.push(...d.arbitrary);
   if (Array.isArray(d.see_also)) subtrees.push(...d.see_also);
+  if (d.class_info) subtrees.push(d.class_info);
   return forwardRefKeys(subtrees);
 }
 

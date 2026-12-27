@@ -1200,6 +1200,11 @@ Findings are filed as open work above; what landed in this pass:
   `Paragraph` at block level, and queues a warning instead of deleting it.
 
 ### Gen / Python
+- `GeneratedDoc.class_info` (`ClassInfo`, tag 4073; 2026-12): direct bases
+  and non-default metaclass of a class, under fully qualified names, shown
+  on class pages. External bases feed the "Referenced by" graph; bases in the
+  same bundle do not, because ingest records no edges for `LocalRef`s. A
+  "Known subclasses" list needs those edges first.
 - Bundle-edit API for script-generated pages: `papyri.bundle_edit`
   (`read_doc`/`write_doc`/`narrative_doc`/`replace_block`/`add_toc_entry`)
   — the supported custom step *between* gen and pack. Projects whose

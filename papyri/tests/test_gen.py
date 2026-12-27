@@ -1,4 +1,6 @@
 import tempfile
+from abc import ABC
+from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -8,7 +10,8 @@ import pytest
 from papyri.config_loader import Config
 from papyri.doc import GeneratedDoc, _normalize_see_also
 from papyri.executors import BlockExecutor
-from papyri.gen import APIObjectInfo, Gen
+from papyri.gen import APIObjectInfo, Gen, _class_info
+from papyri.nodes import CrossRef, InlineCode, LocalRef, RefInfo, Text
 from papyri.numpydoc_compat import NumpyDocString
 from papyri.utils import strip_clinic_signature
 
@@ -78,6 +81,35 @@ def test_item_type_of_class_ignores_metaclass(target: type) -> None:
         api_object=APIObjectInfo("class", "", None, target.__name__, qa="test"),
     )
     assert doc.item_type == "class"
+
+
+def test_class_info() -> None:
+    def refs(cls: type) -> tuple[list[Any], Any]:
+        info = _class_info(cls, {"papyri.nodes:Text"}, "papyri")
+        return list(info.bases), info.metaclass
+
+    def external(qa: str, module: str) -> CrossRef:
+        return CrossRef(qa, RefInfo(module, "?", "module", qa), "module")
+
+    class Local:
+        pass
+
+    # In declaration order: documented here, not documented here, external.
+    class Child(Text, _WithMeta, OrderedDict):  # type: ignore[type-arg,misc]
+        pass
+
+    text = "papyri.nodes:Text"
+    here = "papyri.tests.test_gen"
+    assert refs(Child) == (
+        [
+            CrossRef(text, LocalRef("module", text), "module"),
+            InlineCode(f"{here}:_WithMeta"),
+            external("collections:OrderedDict", "collections"),
+        ],
+        InlineCode(f"{here}:_Meta"),
+    )
+    assert refs(ABC) == ([], external("abc:ABCMeta", "abc"))
+    assert refs(Local) == ([], None)
 
 
 def test_infer() -> None:

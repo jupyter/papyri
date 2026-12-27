@@ -51,6 +51,7 @@ function ingestedDoc(overrides: Partial<TypedNode> = {}): TypedNode {
     qa: "test.func",
     arbitrary: [],
     local_refs: [],
+    class_info: null,
     ...overrides,
   };
 }
@@ -115,6 +116,28 @@ describe("collectForwardRefs", () => {
     const refs = collectForwardRefs(doc);
     expect(refs).toHaveLength(1);
     expect(refs[0]).toMatchObject({ kind: "assets", path: "fig_scatter.png" });
+  });
+
+  it("collects the bases and metaclass of a class", () => {
+    const xref = (r: TypedNode): TypedNode => ({
+      __type: "CrossRef",
+      __tag: 4002,
+      value: r.path,
+      reference: r,
+      kind: "module",
+    });
+    const doc = ingestedDoc({
+      class_info: {
+        __type: "ClassInfo",
+        __tag: 4073,
+        bases: [xref(refInfo("traitlets", "?", "module", "traitlets:HasTraits"))],
+        metaclass: xref(refInfo("abc", "?", "module", "abc:ABCMeta")),
+      },
+    });
+    expect(collectForwardRefs(doc).map((r) => r.path)).toEqual([
+      "abc:ABCMeta",
+      "traitlets:HasTraits",
+    ]);
   });
 
   it("deduplicates identical refs", () => {

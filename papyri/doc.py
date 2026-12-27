@@ -16,6 +16,7 @@ from typing import Any, ClassVar
 from . import ts
 from .node_base import Node, register
 from .nodes import (
+    ClassInfo,
     Comment,
     CrossRef,
     DocParam,
@@ -114,6 +115,7 @@ class GeneratedDoc(Node):
         "_ordered_sections",
         "aliases",
         "arbitrary",
+        "class_info",
         "example_section_data",
         "item_file",
         "item_line",
@@ -180,6 +182,7 @@ class GeneratedDoc(Node):
     references: tuple[str, ...] | None
     arbitrary: tuple[Section, ...]
     local_refs: tuple[str, ...]
+    class_info: ClassInfo | None  # set exactly when the object is a class
 
     def __repr__(self) -> str:
         return "<GeneratedDoc ...>"
@@ -203,11 +206,12 @@ class GeneratedDoc(Node):
             "references",
             "arbitrary",
             "local_refs",
+            "class_info",
         ]
 
     @classmethod
     def new(cls) -> GeneratedDoc:
-        return cls({}, None, [], None, None, None, (), (), None, None, (), ())
+        return cls({}, None, [], None, None, None, (), (), None, None, (), (), None)
 
 
 def _numpy_data_to_section(

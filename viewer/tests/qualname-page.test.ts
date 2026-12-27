@@ -19,6 +19,7 @@ function makeMinimalDoc(qualname: string = "test.module"): IngestedDoc {
     references: null,
     qa: qualname,
     arbitrary: [],
+    class_info: null,
   };
 }
 

@@ -64,6 +64,7 @@ export const FIELD_ORDER: Readonly<Record<number, { name: string; fields: readon
       "qa",
       "arbitrary",
       "local_refs",
+      "class_info",
     ],
   },
   4011: {
@@ -81,6 +82,7 @@ export const FIELD_ORDER: Readonly<Record<number, { name: string; fields: readon
       "references",
       "arbitrary",
       "local_refs",
+      "class_info",
     ],
   },
   4012: { name: "NumpydocExample", fields: ["value"] },
@@ -90,6 +92,7 @@ export const FIELD_ORDER: Readonly<Record<number, { name: string; fields: readon
   4016: { name: "DocParam", fields: ["name", "annotation", "desc"] },
   4017: { name: "UnimplementedInline", fields: ["children"] },
   4018: { name: "Unimplemented", fields: ["placeholder", "value"] },
+  4073: { name: "ClassInfo", fields: ["bases", "metaclass"] },
   4072: { name: "DocstringSentinel", fields: ["message"] },
   4019: { name: "ThematicBreak", fields: [] },
   4021: { name: "TocTree", fields: ["children", "title", "ref"] },
@@ -300,6 +303,7 @@ export function encode(val: unknown): Uint8Array {
  *   9  references            → references
  *   10 arbitrary             → arbitrary
  *   11 local_refs            → local_refs
+ *   12 class_info            → class_info
  *   (new)                   → qa (from filename)
  */
 export function generatedDocToIngested(genDoc: TypedNode, qa: string): TypedNode {
@@ -322,5 +326,6 @@ export function generatedDocToIngested(genDoc: TypedNode, qa: string): TypedNode
     qa,
     arbitrary: genDoc.arbitrary ?? [],
     local_refs: (genDoc.local_refs as string[] | undefined) ?? [],
+    class_info: genDoc.class_info ?? null,
   };
 }
