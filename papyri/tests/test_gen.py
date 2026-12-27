@@ -755,3 +755,20 @@ def test_see_also_normalization_is_recorded() -> None:
     # A clean entry records nothing.
     ndoc2 = NumpyDocString("Summary.\n\nSee Also\n--------\nnumpy.polynomial\n")
     assert ndoc2.seealso_normalized == []
+
+
+def test_options_is_its_own_param_section() -> None:
+    # scipy's solver docs carry an ``Options`` section next to
+    # ``Parameters``. Folding it into Parameters made numpydoc reject the
+    # docstring ("section Parameters appears twice") and dropped the object.
+    doc = (
+        "Summary.\n\n"
+        "Parameters\n----------\nc : array\n    Coefficients.\n\n"
+        "Options\n-------\nmaxiter : int\n    Iteration cap.\n"
+    )
+    ndoc = NumpyDocString(doc)
+    assert ndoc.ordered_sections == ["Summary", "Parameters", "Options"]
+    assert [p.name for p in ndoc["Parameters"]] == ["c"]
+    (opt,) = ndoc["Options"]
+    assert (opt.name, opt.type, opt.desc) == ("maxiter", "int", ["Iteration cap."])
+    assert ndoc.section_normalizations == []

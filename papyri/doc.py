@@ -158,6 +158,7 @@ class GeneratedDoc(Node):
         "Raises",
         "Warns",
         "Other Parameters",
+        "Options",
         "Attributes",
         "Methods",
         "See Also",

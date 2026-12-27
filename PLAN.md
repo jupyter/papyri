@@ -1163,6 +1163,10 @@ Findings are filed as open work above; what landed in this pass:
   `W-section-heading-normalized` / `W-see-also-syntax` (audit N7).
   `__setitem__` records only sections that landed (audit N2: unknown
   sections used to KeyError and silently drop the object).
+- numpydoc compat: `Options` (scipy solver docs) is its own parameter-list
+  section, ordered after `Other Parameters`. It used to be an alias of
+  `Parameters`, which collided with the real Parameters section and dropped
+  13 scipy optimize objects.
 - `exec_failure="fallback"` no longer trips the end-of-collection assert
   (audit N9).
 

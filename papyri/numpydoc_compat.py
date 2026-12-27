@@ -35,6 +35,17 @@ def _strip_see_also_backticks(line: str) -> str:
     return _BACKTICKED_NAME.sub(r"\1", names) + desc
 
 
+def _sections_with_options() -> dict[str, Any]:
+    """Upstream numpydoc's section table with ``Options`` after ``Other Parameters``."""
+    out: dict[str, Any] = {}
+    for name, default in nds.NumpyDocString.sections.items():
+        out[name] = default
+        if name == "Other Parameters":
+            out["Options"] = []
+    assert "Options" in out
+    return out
+
+
 class NumpyDocString(nds.NumpyDocString):
     """
     subclass a littel bit more lenient on parsing
@@ -42,9 +53,17 @@ class NumpyDocString(nds.NumpyDocString):
 
     __slots__ = ("ordered_sections", "section_normalizations", "seealso_normalized")
 
+    # ``Options`` is not a numpydoc section, but scipy documents the
+    # method-specific options of ``minimize`` / ``linprog`` /
+    # ``quadratic_assignment`` solvers in an ``Options`` section next to
+    # ``Parameters``, and that is not going to change upstream. Support it
+    # as a first-class parameter-list section rather than folding it into
+    # ``Parameters`` (which collided with the real Parameters section and
+    # dropped every such object).
+    sections: ClassVar[dict[str, Any]] = _sections_with_options()
+
     aliases: ClassVar[dict[str, tuple[str, ...]]] = {
         "Parameters": (
-            "options",
             "parameter",
             "parameters",
             "paramters",
@@ -67,6 +86,10 @@ class NumpyDocString(nds.NumpyDocString):
     def __setitem__(self, key: str, value: Any) -> None:
         if key in ["Extended Summary", "Summary"]:
             value = [d.rstrip() for d in value]
+        if key == "Options":
+            # Upstream ``_parse`` hands unknown-to-it sections over as raw
+            # lines; Options holds a parameter list.
+            value = self._parse_param_list(value)
 
         super().__setitem__(key, value)
         # Upstream numpydoc warns-and-drops unknown sections instead of
