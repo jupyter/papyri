@@ -1468,14 +1468,19 @@ class Gen:
         )
 
         _ITEM_TYPE_MAP: dict[str, str] = {
-            "type": "class",
             "builtin_function_or_method": "built-in",
             "method_descriptor": "built-in",
             "method_wrapper": "built-in",
             "wrapper_descriptor": "built-in",
         }
-        item_type = _ITEM_TYPE_MAP.get(
-            type(target_item).__name__, type(target_item).__name__
+        item_type = (
+            # Not via the map: a class with a custom metaclass (``ABCMeta``,
+            # ``EnumType``, …) would be labelled with its metaclass name.
+            "class"
+            if isinstance(target_item, type)
+            else _ITEM_TYPE_MAP.get(
+                type(target_item).__name__, type(target_item).__name__
+            )
         )
         if blob.content["Signature"]:
             try:

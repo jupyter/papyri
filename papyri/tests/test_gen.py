@@ -57,6 +57,29 @@ def test_find_beyond_decorators() -> None:
     assert doc.item_file.endswith("test_gen.py")
 
 
+class _Meta(type):
+    pass
+
+
+class _WithMeta(metaclass=_Meta):
+    pass
+
+
+@pytest.mark.parametrize("target", [GeneratedDoc, _WithMeta])
+def test_item_type_of_class_ignores_metaclass(target: type) -> None:
+    config = Config(execute_doctests=False, infer=False)
+    gen = Gen(dummy_progress=True, config=config)
+    doc, _figs = gen.prepare_doc_for_one_object(
+        target,
+        NumpyDocString(""),
+        qa="irrelevant",
+        config=config,
+        aliases=[],
+        api_object=APIObjectInfo("class", "", None, target.__name__, qa="test"),
+    )
+    assert doc.item_type == "class"
+
+
 def test_infer() -> None:
     pytest.importorskip("scipy")
     from scipy.linalg import LinAlgError
