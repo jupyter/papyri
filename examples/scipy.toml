@@ -51,16 +51,6 @@ ua = 'scipy._lib.uarray'
 array = 'numpy:array'
 arange = 'numpy:arange'
 [global.expected_errors]
-IncorrectInternalDocsLen = [
-    "scipy.signal._filter_design:_ellipdeg",
-    "scipy.optimize._lsq.common:regularized_lsq_operator",
-    "scipy.optimize._trustregion_constr.tr_interior_point:tr_interior_point",
-    "scipy.optimize._trustregion_constr.tr_interior_point:BarrierSubproblem.gradient_and_jacobian",
-    "scipy.integrate._rules._base:_split_subregion",
-    "scipy.integrate._cubature:_VariableTransform.inv",
-    "scipy.integrate._cubature:_VariableTransform.__call__",
-    "scipy._lib._docscrape:NumpyDocString._parse_see_also",
-]
 AssertionError = [
     "scipy.special._multiufuncs:MultiUFunc",
 ]
@@ -78,13 +68,9 @@ NumpydocParseError = [
     "scipy.optimize._optimize:_minimize_powell",
     "scipy.optimize._qap:_quadratic_assignment_2opt",
     "scipy.optimize._qap:_quadratic_assignment_faq",
-    "scipy.special._specfun:jdzo",
     "scipy._lib._docscrape:NumpyDocString._parse_index",
 ]
 TreeSitterParseError = [
-    "scipy.sparse.linalg._isolve._gcrotmk:gcrotmk",
-    "scipy.sparse.linalg._isolve.lgmres:lgmres",
-    "scipy.sparse.linalg._isolve.tfqmr:tfqmr",
     "scipy.spatial.transform._rigid_transform:RigidTransform",
 ]
 ExampleError1 = [

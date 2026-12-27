@@ -107,17 +107,6 @@ execute_doctests = true
 mpltype = 'papyri.directives:role_unset'
 
 [global.expected_errors]
-IncorrectInternalDocsLen = [
-    "matplotlib.dates:ConciseDateFormatter",
-    "matplotlib.font_manager:win32FontDirectory",
-    "matplotlib.patches:ConnectionStyle._Base",
-    "matplotlib.pyplot:rc",
-    "matplotlib.ticker:LogLocator",
-    "matplotlib.ticker:LogLocator.__init__",
-    "matplotlib.transforms:Transform.__sub__",
-    "matplotlib.tri._triinterpolate:_safe_inv22_vectorized",
-    "matplotlib:rc",
-    ]
 WrongTypeAtField = [
     "matplotlib.artist:Artist.set_agg_filter",
     "matplotlib.artist:Artist.set_sketch_params",
@@ -126,7 +115,6 @@ WrongTypeAtField = [
     "matplotlib.axes._base:_AxesBase.set_xlim",
     "matplotlib.axes._base:_AxesBase.set_ybound",
     "matplotlib.axes._base:_AxesBase.set_ylim",
-    "matplotlib.cm:ScalarMappable.set_clim",
     "matplotlib.image:thumbnail",
     "matplotlib.patches:FancyArrowPatch.set_connectionstyle",
     "matplotlib.patches:FancyBboxPatch.set_boxstyle",

@@ -793,9 +793,9 @@ def test_seealso_directive_empty_content_produces_admonition() -> None:
 
 
 def test_seealso_field_list_body_is_content_not_options() -> None:
-    # scipy.special: the body's first line looks like a field list, so the
-    # parser hands it over as an option. It is body text; this used to trip
-    # ``assert not options`` and drop the whole module page.
+    # scipy.special: the body's first line looks like a field list but is
+    # body text (docutils agrees); tree-sitter-rst < 0.3.1 handed it over as
+    # an option, which dropped the whole module page.
     from papyri.ts import parse
 
     src = (
@@ -806,7 +806,7 @@ def test_seealso_field_list_body_is_content_not_options() -> None:
     (section,) = parse(src, "test")
     (ud,) = section.children
     assert isinstance(ud, UnprocessedDirective)
-    assert ud.options  # the parser quirk this test guards against
+    assert not ud.options
     (out,) = _make_visitor().visit(section).children
     assert isinstance(out, Admonition)
     assert "Friendly" in repr(out)

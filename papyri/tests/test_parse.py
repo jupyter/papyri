@@ -5,7 +5,6 @@ import pytest
 
 from papyri import errors
 from papyri.nodes import (
-    BulletList,
     CitationReference,
     DefList,
     InlineCode,
@@ -1004,7 +1003,9 @@ def test_parse_returns_independent_trees() -> None:
 
 def test_parse_warnings_reemitted_with_qa_on_cache_hit() -> None:
     """Parse warnings fire on every call, labelled with that call's qa."""
-    src = b"Some text.\nExamples::\n    get_args(Dict[str, int]) == (str, int)\n"
+    # A standalone ``::`` line right after a paragraph line is still an
+    # ERROR node in tree-sitter-rst (corpus case #27).
+    src = b"A typical use pattern is\n::\n\n    code()\n"
     seen: list[str] = []
     parse(src, "a.b", warn=seen.append)
     parse(src, "c.d", warn=seen.append)
@@ -1014,7 +1015,9 @@ def test_parse_warnings_reemitted_with_qa_on_cache_hit() -> None:
 
 
 def test_parse_warnings_logged_with_qa(caplog: pytest.LogCaptureFixture) -> None:
-    src = b"Some text.\nExamples::\n    get_args(Dict[str, int]) == (str, int)\n"
+    # A standalone ``::`` line right after a paragraph line is still an
+    # ERROR node in tree-sitter-rst (corpus case #27).
+    src = b"A typical use pattern is\n::\n\n    code()\n"
     parse(src, "first.qa")
     parse(src, "second.qa")
     messages = [r.getMessage() for r in caplog.records]
@@ -1024,15 +1027,15 @@ def test_parse_warnings_logged_with_qa(caplog: pytest.LogCaptureFixture) -> None
 
 def test_error_node_inline_keeps_text() -> None:
     """An ERROR node inside a paragraph is kept as Text, not deleted (N8)."""
-    src = b"- ``pint`` : <https://pint.readthedocs.io/en/stable/>\n"
+    # A standalone ``::`` line right after a paragraph line is an ERROR node
+    # inside the paragraph (tree-sitter-rst corpus case #27).
+    src = b"A typical use pattern is\n::\n\n    code()\n"
     seen: list[str] = []
     [section] = parse(src, "t", warn=seen.append)
-    [blist] = section.children
-    assert isinstance(blist, BulletList)
-    [item] = blist.children
-    [para] = item.children
+    [para] = section.children
     assert isinstance(para, Paragraph)
-    assert _flatten_text(para) == "pint : <https://pint.readthedocs.io/en/stable/>"
+    assert "::" in _flatten_text(para)
+    assert "code()" in _flatten_text(para)
     assert seen
 
 
