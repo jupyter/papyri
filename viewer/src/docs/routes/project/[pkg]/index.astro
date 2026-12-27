@@ -49,10 +49,12 @@ function formatBytes(n: number): string {
   return `${v.toFixed(v >= 10 ? 0 : 1)} ${units[i]}`;
 }
 
-function formatTimestamp(secs: number): string {
+/** Date and time apart, so a narrow cell breaks between them only. */
+function formatTimestamp(secs: number): [string, string] {
   // ingested_at is seconds since epoch (see ingest.ts).
   const d = new Date(secs * 1000);
-  return d.toISOString().replace("T", " ").slice(0, 16) + " UTC";
+  const iso = d.toISOString();
+  return [iso.slice(0, 10), `${iso.slice(11, 16)} UTC`];
 }
 
 const latestNav = await loadBundleNav({ blobStore, graphDb }, pkg, entry.latest);
@@ -168,43 +170,51 @@ const defaultTo = entry.versions[0]!;
     <div class="package-main">
       <section>
         <h2>Versions</h2>
-        <table class="versions-table">
-          <thead>
-            <tr>
-              <th>Version</th>
-              <th class="num">API items</th>
-              <th class="num">Size</th>
-              <th>Uploaded</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {
-              rows.map((r) => {
-                const isLatest = r.version === entry.latest;
-                const browseHref = isLatest
-                  ? linkForBundle(pkg, urlVersionForLatest(entry.latest))
-                  : linkForBundle(pkg, r.version);
-                return (
-                  <tr>
-                    <td>
-                      <a href={browseHref}>{r.version}</a>
-                      {isLatest ? <span class="badge">latest</span> : null}
-                    </td>
-                    <td class="num">{r.qualnameCount}</td>
-                    <td class="num">{r.size != null ? formatBytes(r.size) : "—"}</td>
-                    <td class="muted">
-                      {r.ingestedAt != null ? formatTimestamp(r.ingestedAt) : "—"}
-                    </td>
-                    <td>
-                      <a href={browseHref}>browse →</a>
-                    </td>
-                  </tr>
-                );
-              })
-            }
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="versions-table">
+            <thead>
+              <tr>
+                <th>Version</th>
+                <th class="num">API items</th>
+                <th class="num">Size</th>
+                <th>Uploaded</th>
+                <th class="col-browse"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                rows.map((r) => {
+                  const isLatest = r.version === entry.latest;
+                  const browseHref = isLatest
+                    ? linkForBundle(pkg, urlVersionForLatest(entry.latest))
+                    : linkForBundle(pkg, r.version);
+                  return (
+                    <tr>
+                      <td>
+                        <a href={browseHref}>{r.version}</a>
+                        {isLatest ? <span class="badge">latest</span> : null}
+                      </td>
+                      <td class="num">{r.qualnameCount}</td>
+                      <td class="num">{r.size != null ? formatBytes(r.size) : "—"}</td>
+                      <td class="muted">
+                        {r.ingestedAt != null
+                          ? formatTimestamp(r.ingestedAt).map((part) => (
+                              <>
+                                <span class="nowrap">{part}</span>{" "}
+                              </>
+                            ))
+                          : "—"}
+                      </td>
+                      <td class="col-browse">
+                        <a href={browseHref}>browse →</a>
+                      </td>
+                    </tr>
+                  );
+                })
+              }
+            </tbody>
+          </table>
+        </div>
       </section>
 
       {
@@ -394,16 +404,13 @@ const defaultTo = entry.versions[0]!;
   /* Two-column layout for main content + sidebar */
   .package-body {
     display: grid;
-    grid-template-columns: 1fr 18rem;
+    grid-template-columns: minmax(0, 1fr) 18rem;
     gap: 2rem;
     align-items: start;
   }
   @media (max-width: 700px) {
     .package-body {
-      grid-template-columns: 1fr;
-    }
-    .package-info-sidebar {
-      order: -1;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
@@ -422,18 +429,31 @@ const defaultTo = entry.versions[0]!;
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
+  .versions-table td.num,
+  .versions-table .nowrap {
+    white-space: nowrap;
+  }
   .versions-table td.muted {
     color: var(--fg-muted);
     font-variant-numeric: tabular-nums;
     font-size: 0.85rem;
+  }
+  @media (max-width: 700px) {
+    .versions-table .col-browse {
+      display: none;
+    }
+    .versions-table th,
+    .versions-table td {
+      padding-inline: 0.4rem;
+    }
   }
   .badge {
     margin-left: 0.5rem;
     padding: 0.05rem 0.4rem;
     font-size: 0.75rem;
     border-radius: 4px;
-    background: var(--accent-soft, #eef);
-    color: var(--accent, #335);
+    background: var(--role-bg);
+    color: var(--accent);
   }
   .diff-picker {
     margin-top: 2rem;
@@ -451,7 +471,6 @@ const defaultTo = entry.versions[0]!;
   }
   .diff-picker select {
     margin-top: 0.25rem;
-    padding: 0.3rem 0.5rem;
   }
 
   /* Info sidebar cards */

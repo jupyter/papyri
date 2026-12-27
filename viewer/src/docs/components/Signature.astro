@@ -59,12 +59,13 @@ const kindBadge = sigKindBadge(signature.kind, itemType);
             ) : null}
             {defaultText(e.param.default) != null ? (
               <>
-                <span class="sig-punct"> = </span>
+                <span class="sig-punct">{annText(e.param.annotation) ? " = " : "="}</span>
                 <span class="sig-default">{defaultText(e.param.default)}</span>
               </>
             ) : null}
+            {/* Inside .sig-param so a wrapped line never starts with a comma. */}
+            {i < entries.length - 1 ? <span class="sig-punct">,&nbsp;</span> : null}
           </span>
-          {i < entries.length - 1 ? <span class="sig-punct">,&nbsp;</span> : null}
         </>
       ))
     }

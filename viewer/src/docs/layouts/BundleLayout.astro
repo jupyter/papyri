@@ -21,6 +21,7 @@ import {
 } from "../../shared/lib/links.ts";
 import { isStaticBuild } from "../../shared/lib/static.ts";
 import "../../shared/styles/global.css";
+import "katex/dist/katex.min.css";
 
 interface Props {
   pkg: string;
@@ -126,35 +127,41 @@ if (versionStatus.kind !== "latest" && versionStatus.latestVersion) {
   <body>
     <SiteHeader />
     <div class:list={["bundle-layout", hasToc && "has-page-toc"]}>
-      <input type="checkbox" id="sidebar-toggle" class="sidebar-toggle-cb" aria-hidden="true" />
-      <input type="checkbox" id="sidebar-collapse" class="sidebar-collapse-cb" aria-hidden="true" />
+      <input
+        type="checkbox"
+        id="sidebar-toggle"
+        class="sidebar-toggle-cb"
+        aria-label="Show navigation"
+        autocomplete="off"
+      />
+      <input
+        type="checkbox"
+        id="sidebar-collapse"
+        class="sidebar-collapse-cb"
+        aria-label="Collapse navigation sidebar"
+      />
       {
         hasToc && (
-          <input type="checkbox" id="toc-collapse" class="toc-collapse-cb" aria-hidden="true" />
+          <input
+            type="checkbox"
+            id="toc-collapse"
+            class="toc-collapse-cb"
+            aria-label="Collapse on-this-page panel"
+          />
         )
       }
       <label for="sidebar-toggle" class="sidebar-toggle-label">
         <span class="sidebar-toggle-open" aria-hidden="true">&#9776;</span>
         <span class="sidebar-toggle-close" aria-hidden="true">&times;</span>
-        <span class="sidebar-toggle-text">Navigation</span>
+        <span class="sidebar-toggle-text">{pkg} <span class="sidebar-toggle-ver">{ver}</span></span>
       </label>
-      <label
-        for="sidebar-collapse"
-        class="sidebar-collapse-label"
-        title="Collapse navigation"
-        aria-label="Collapse navigation sidebar"
-      >
+      <label for="sidebar-collapse" class="sidebar-collapse-label" title="Collapse navigation">
         <span class="collapse-icon-collapse" aria-hidden="true">&#x2B05;</span>
         <span class="collapse-icon-expand" aria-hidden="true">&#x2B95;</span>
       </label>
       {
         hasToc && (
-          <label
-            for="toc-collapse"
-            class="toc-collapse-label"
-            title="Collapse on-this-page"
-            aria-label="Collapse on-this-page panel"
-          >
+          <label for="toc-collapse" class="toc-collapse-label" title="Collapse on-this-page">
             <span class="collapse-icon-collapse" aria-hidden="true">
               &#x2B95;
             </span>
@@ -197,6 +204,29 @@ if (versionStatus.kind !== "latest" && versionStatus.latestVersion) {
       }
     </div>
     <SiteFooter />
+    <script>
+      // The API tree can be far longer than the sidebar: bring the current
+      // page's entry into view, on load and when the phone drawer opens.
+      const sidebar = document.querySelector<HTMLElement>(".bundle-sidebar");
+      const toggle = document.querySelector<HTMLInputElement>("#sidebar-toggle");
+      function revealActive(): void {
+        const active = sidebar?.querySelector<HTMLElement>("li.is-active");
+        if (!sidebar || !active) return;
+        const box = sidebar.getBoundingClientRect();
+        const item = active.getBoundingClientRect();
+        if (item.top < box.top || item.top > box.bottom - 32) {
+          sidebar.scrollTop += item.top - box.top - box.height / 2;
+        }
+      }
+      revealActive();
+      toggle?.addEventListener("change", revealActive);
+      document.addEventListener("keydown", (e) => {
+        // An open search <dialog> handles Escape itself.
+        if (e.key === "Escape" && toggle?.checked && !document.querySelector("dialog[open]")) {
+          toggle.checked = false;
+        }
+      });
+    </script>
   </body>
 </html>
 
@@ -215,5 +245,11 @@ if (versionStatus.kind !== "latest" && versionStatus.latestVersion) {
   .raw-json-link:hover {
     color: var(--accent);
     border-color: currentColor;
+  }
+  /* Contributor tooling; on a phone it only crowds the breadcrumb. */
+  @media (max-width: 639px) {
+    .raw-json-link {
+      display: none;
+    }
   }
 </style>

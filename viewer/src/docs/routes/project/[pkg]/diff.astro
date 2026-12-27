@@ -109,7 +109,7 @@ if (haveBoth && fromVer && toVer) {
     <a href={linkForPkg(pkg)}>&larr; {pkg}</a>
   </p>
   <h1>
-    {pkg}
+    {pkg}{" "}
     <span class="muted">diff</span>
   </h1>
 
@@ -245,7 +245,6 @@ if (haveBoth && fromVer && toVer) {
   }
   .diff-picker select {
     margin-top: 0.25rem;
-    padding: 0.3rem 0.5rem;
   }
   .diff-category {
     margin-top: 2rem;

@@ -65,6 +65,12 @@ Splitting into a separate repo remains an option once the IR schema stabilizes.
   time by `Ingester._populateNodeIndex()` (migration `0006_node_index.sql`).
   Image-index and node-browser endpoints now query `node_index` instead of
   scanning all blobs; both fall back to `walkBundle` for pre-migration bundles.
+- **Phone layout pass — done.** Docs pages must not scroll sideways at 360px:
+  long identifiers wrap, wide tables, math and code scroll inside themselves.
+  Below 900px the sidebar is an overlay drawer opened from a sticky bar; below
+  1100px the page TOC is a `<details>` under the title. The theme follows the
+  OS until the reader picks one, and KaTeX's CSS is bundled rather than loaded
+  from a CDN at a different version than the one that renders the markup.
 
 ## Tech choices
 

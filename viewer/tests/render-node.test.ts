@@ -184,3 +184,13 @@ describe("renderNode URL sanitisation", () => {
     expect(await renderNode(image("../assets/fig.png"))).toContain('src="../assets/fig.png"');
   });
 });
+
+describe("renderNode Table", () => {
+  it("wraps the table so a wide one scrolls instead of widening the page", async () => {
+    const html = await renderNode({
+      __type: "Table",
+      children: [{ __type: "TableRow", header: false, children: [] }],
+    } as unknown as IRNode);
+    expect(html).toMatch(/^<div class="table-scroll"><table class="ir-table">.*<\/table><\/div>$/);
+  });
+});

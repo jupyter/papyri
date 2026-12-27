@@ -86,7 +86,7 @@ function sectionHasTitle(s: SectionNode): boolean {
   hasToc={view.tocEntries.length >= 2}
 >
   <p class="crumb">
-    <a href="/">bundles</a> / <a href={linkForBundle(pkg, ver)}>{pkg} {ver}</a> /
+    <a href="/">bundles</a> / <a href={linkForBundle(pkg, ver)}>{pkg} {ver}</a>{" / "}
     <span>docs</span>
   </p>
 
@@ -120,6 +120,22 @@ function sectionHasTitle(s: SectionNode): boolean {
           <span />
         )}
       </nav>
+    )
+  }
+
+  {
+    /* The "On this page" column is hidden below 1100px; fold it here instead. */
+    view.tocEntries.length >= 2 && (
+      <details class="page-toc-inline">
+        <summary>On this page</summary>
+        <ul>
+          {view.tocEntries.map((e) => (
+            <li class={e.level > 1 ? "is-nested" : undefined}>
+              <a href={`#${e.id}`}>{sectionTitleText(e.section)}</a>
+            </li>
+          ))}
+        </ul>
+      </details>
     )
   }
 

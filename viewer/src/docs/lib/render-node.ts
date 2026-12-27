@@ -189,7 +189,7 @@ export async function renderNode(node: IRNode, opts: RenderOptions = {}): Promis
       }
       const thead = headers.length ? `<thead>${headers.join("")}</thead>` : "";
       const tbody = body.length ? `<tbody>${body.join("")}</tbody>` : "";
-      return `<table class="ir-table">${thead}${tbody}</table>`;
+      return `<div class="table-scroll"><table class="ir-table">${thead}${tbody}</table></div>`;
     }
 
     case "TableRow": {

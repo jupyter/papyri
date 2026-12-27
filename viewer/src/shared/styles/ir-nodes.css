@@ -24,14 +24,8 @@ pre.code .shiki-line {
   display: block;
 }
 
-/* Shiki dual-theme: activate dark palette under system dark mode or manual toggle. */
-@media (prefers-color-scheme: dark) {
-  .shiki,
-  .shiki span {
-    color: var(--shiki-dark) !important;
-    background-color: var(--shiki-dark-bg) !important;
-  }
-}
+/* Shiki dual-theme. Keyed on data-theme alone: Head.astro already folds the OS
+   preference into it, and a reader who picked light must get light code. */
 html[data-theme="dark"] .shiki,
 html[data-theme="dark"] .shiki span {
   color: var(--shiki-dark) !important;
@@ -197,23 +191,25 @@ a.xref:hover {
 /* Visible hover tooltip showing the underlying RefInfo (module/version/kind/
    path) so it's clear why the ref didn't resolve. Driven by `data-debug` via
    content:attr() because native `title` tooltips are slow/flaky. */
-.xref.unresolved:hover::after {
-  content: attr(data-debug);
-  position: absolute;
-  left: 0;
-  top: calc(100% + 4px);
-  z-index: 20;
-  width: max-content;
-  max-width: min(32rem, 80vw);
-  padding: 0.35em 0.55em;
-  background: var(--surface);
-  color: var(--fg);
-  border: 1px solid var(--warn-border);
-  border-radius: 4px;
-  font: normal 0.75rem / 1.4 var(--mono);
-  white-space: normal;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
-  pointer-events: none;
+@media (hover: hover) {
+  .xref.unresolved:hover::after {
+    content: attr(data-debug);
+    position: absolute;
+    left: 0;
+    top: calc(100% + 4px);
+    z-index: 20;
+    width: max-content;
+    max-width: min(32rem, 80vw);
+    padding: 0.35em 0.55em;
+    background: var(--surface);
+    color: var(--fg);
+    border: 1px solid var(--warn-border);
+    border-radius: 4px;
+    font: normal 0.75rem / 1.4 var(--mono);
+    white-space: normal;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+    pointer-events: none;
+  }
 }
 /* Links resolved against an external (intersphinx) inventory — they leave the
    papyri site, so set them apart from internal xrefs: a distinct teal hue, a
@@ -397,12 +393,6 @@ code.math-error {
 
 /* KaTeX dark mode: inherit surrounding text color so math renders in the
    right palette. KaTeX CSS defaults to black; override in dark contexts. */
-@media (prefers-color-scheme: dark) {
-  .katex,
-  .katex-html {
-    color: inherit;
-  }
-}
 html[data-theme="dark"] .katex,
 html[data-theme="dark"] .katex-html {
   color: inherit;
@@ -418,6 +408,10 @@ code.role {
   border-radius: 2px;
   outline: 2px solid var(--warn-border);
   outline-offset: 1px;
+}
+
+.katex-display {
+  overflow: auto hidden;
 }
 
 /* Definition / field lists from RST: term + description blocks. */
@@ -446,7 +440,11 @@ table.ir-table {
   border-collapse: collapse;
   margin: 0.75rem 0;
   font-size: 0.95em;
+}
+/* Wide tables scroll on their own instead of widening the page. */
+.table-scroll {
   max-width: 100%;
+  overflow-x: auto;
 }
 table.ir-table th,
 table.ir-table td {

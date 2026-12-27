@@ -1,8 +1,8 @@
 ---
 // Sidebar for bundle pages. Identity block at the top, then Docs / Tutorials
 // / Examples / API sections. Docs/Tutorials/Examples are driven by the
-// view-model in `nav.ts`; API is the per-bundle search island + the compact
-// qualname list.
+// view-model in `nav.ts`; API is the compact qualname list. The per-bundle
+// search island sits above them all so it is reachable without scrolling.
 import BundleSearch from "./BundleSearch.tsx";
 import { isStaticBuild } from "../../shared/lib/static.ts";
 import { textSearchEnabled } from "../../shared/lib/role.ts";
@@ -153,6 +153,8 @@ const expandedTocHrefs = collectExpandedHrefs(nav.toc, activeTocHref);
 
   {summary ? <p class="bundle-summary">{summary}</p> : null}
 
+  {!isStaticBuild() && <BundleSearch client:load pkg={nav.pkg} ver={nav.version} />}
+
   {
     hasToc || nav.docs.length > 0 ? (
       <nav class="sidebar-section">
@@ -246,7 +248,6 @@ const expandedTocHrefs = collectExpandedHrefs(nav.toc, activeTocHref);
 
   <nav class="sidebar-section sidebar-api">
     <h3 class="sidebar-heading">API</h3>
-    {!isStaticBuild() && <BundleSearch client:load pkg={nav.pkg} ver={nav.version} />}
     <ul class="sidebar-list sidebar-qualnames">
       {
         apiTreeItems.map((item) => (

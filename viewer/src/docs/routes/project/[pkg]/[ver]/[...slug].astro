@@ -12,7 +12,11 @@ import { buildQualnamePageView } from "../../../../lib/qualname-page.ts";
 import { buildXrefResolver } from "../../../../lib/xref.ts";
 import { linkForBundle, linkForQualname } from "../../../../../shared/lib/links.ts";
 import { loadBundleNav } from "../../../../lib/nav.ts";
-import { qualnameAncestors, qualnameLabel } from "../../../../../shared/lib/qualname.ts";
+import {
+  qualnameAncestors,
+  qualnameLabel,
+  qualnameParts,
+} from "../../../../../shared/lib/qualname.ts";
 import IrNode from "../../../../components/IrNode.astro";
 import Signature from "../../../../components/Signature.astro";
 import InlineMemberDoc from "../../../../components/InlineMemberDoc.astro";
@@ -164,7 +168,18 @@ const crumbs = qualnameAncestors(qualname).map((qa) => ({
 
   <header class="qa-header">
     {doc.item_type ? <p class="kind">{doc.item_type}</p> : null}
-    <h1><code>{doc.qa}</code></h1>
+    <h1>
+      <code>
+        {
+          qualnameParts(doc.qa).map((part) => (
+            <Fragment>
+              {part}
+              <wbr />
+            </Fragment>
+          ))
+        }
+      </code>
+    </h1>
     {
       doc.item_file ? (
         <p class="source">
@@ -193,6 +208,8 @@ const crumbs = qualnameAncestors(qualname).map((qa) => ({
       </section>
     ) : null
   }
+
+  <QualnameDocSections view={view} resolveXref={resolveXref} />
 
   {
     hasMembers ? (
@@ -244,8 +261,6 @@ const crumbs = qualnameAncestors(qualname).map((qa) => ({
       </section>
     ) : null
   }
-
-  <QualnameDocSections view={view} resolveXref={resolveXref} />
 
   {
     view.seeAlso.length > 0 ? (

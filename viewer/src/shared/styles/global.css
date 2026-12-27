@@ -39,6 +39,8 @@
   --sig-keyword: #6b46c1;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Height of the sticky navigation bar on narrow viewports. */
+  --nav-bar-h: 2.75rem;
 }
 
 /* Dark theme overrides. Toggled by SettingsMenu.tsx writing data-theme="dark"
@@ -48,6 +50,7 @@
    stylesheet) and is left untouched in M5 — the surface darkens around
    them; a proper dark Shiki theme + dark-adapted KaTeX is a follow-up. */
 html[data-theme="dark"] {
+  color-scheme: dark;
   --fg: #e6e6e6;
   --fg-muted: #9aa0a6;
   --bg: #0f1419;
@@ -94,6 +97,11 @@ body {
   font-family: var(--sans);
   line-height: 1.5;
 }
+html {
+  /* iOS Safari otherwise enlarges some text blocks in landscape. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 
 /* Base link styling. Individual components (sidebar, crumb, TOC, search …)
    override color/decoration where they want a distinct look. */
@@ -114,6 +122,12 @@ a:visited {
   color: color-mix(in oklab, var(--accent) 75%, var(--fg-muted));
 }
 
+/* Long identifiers and paths wrap rather than widen the page. */
+.base-main,
+.bundle-main {
+  overflow-wrap: break-word;
+}
+
 /* .base-main — used by BaseLayout (landing, 404). Reproduces the old "main"
    centred container. */
 .base-main {
@@ -124,8 +138,8 @@ a:visited {
 
 /* ---------------------------------------------------------------------------
    Two-column bundle layout. Sidebar on the left, main content on the right.
-   On narrow viewports the columns stack and the sidebar is collapsed behind a
-   checkbox toggle (zero JS). The toggle checkbox must be placed *before*
+   On narrow viewports the sidebar becomes a drawer behind a checkbox toggle
+   (zero JS), opened from a bar that stays at the top of the screen. The toggle checkbox must be placed *before*
    .bundle-sidebar in the DOM so the CSS sibling selector works.
 --------------------------------------------------------------------------- */
 .bundle-layout {
@@ -155,6 +169,20 @@ a:visited {
   display: none; /* hidden on desktop */
 }
 
+/* .bundle-sidebar — sticky column on desktop. The drawer rules in the media query
+   below override this, so it must come first. */
+.bundle-sidebar {
+  grid-area: sidebar;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: 100vh;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  padding: 1.25rem 1rem;
+  background: var(--surface);
+}
+
 /* The toggle label reveals itself on mobile */
 @media (max-width: 899px) {
   .bundle-layout {
@@ -162,29 +190,68 @@ a:visited {
     display: block;
   }
 
-  /* Default mobile: sidebar hidden; override desktop sticky positioning */
+  /* Closed by default. Open, it overlays the page below the sticky bar and
+     scrolls on its own. The negative margin cancels its height, so opening it
+     never shifts the page or loses the reading position. */
   .bundle-sidebar {
     display: none;
-    position: static;
+    top: var(--nav-bar-h);
+    z-index: 10;
+    height: calc(100vh - var(--nav-bar-h));
+    height: calc(100dvh - var(--nav-bar-h));
+    margin-bottom: calc(var(--nav-bar-h) - 100vh);
+    margin-bottom: calc(var(--nav-bar-h) - 100dvh);
     max-height: none;
     border-right: none;
-    border-bottom: 1px solid var(--border);
+    /* The site header can push the drawer's end 3rem below the screen. */
+    padding: 1rem 1rem 5rem;
+    overscroll-behavior: contain;
+  }
+  html:has(.sidebar-toggle-cb:checked) {
+    overflow: hidden;
   }
 
   .sidebar-toggle-label {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 1rem;
+    gap: 0.6rem;
+    position: sticky;
+    top: 0;
+    z-index: 11;
+    height: var(--nav-bar-h);
+    padding: 0 1rem;
     cursor: pointer;
-    font-size: 0.9rem;
-    color: var(--fg-muted);
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--fg);
     border-bottom: 1px solid var(--border);
     user-select: none;
     background: var(--surface);
   }
   .sidebar-toggle-label:hover {
     color: var(--accent);
+  }
+
+  .sidebar-toggle-ver {
+    margin-left: 0.25em;
+    font-family: var(--mono);
+    font-size: 0.8em;
+    font-weight: 400;
+    color: var(--fg-muted);
+  }
+  /* Tapping the label focuses the checkbox, and browsers scroll to what they
+     focus: keep it on screen or the page jumps to the top. */
+  .sidebar-toggle-cb {
+    position: fixed;
+    top: 0;
+  }
+  .sidebar-toggle-cb:focus-visible ~ .sidebar-toggle-label {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  /* Anchor targets must clear the sticky bar. */
+  .bundle-main [id] {
+    scroll-margin-top: calc(var(--nav-bar-h) + 0.75rem);
   }
 
   /* When checked: show the sidebar */
@@ -210,19 +277,6 @@ a:visited {
 /* .sidebar-toggle-label is display:none by default; the mobile media query
    overrides it to display:flex. No desktop-specific block needed. */
 
-/* .bundle-sidebar — sticky column on desktop, plain on mobile */
-.bundle-sidebar {
-  grid-area: sidebar;
-  position: sticky;
-  top: 0;
-  align-self: start;
-  max-height: 100vh;
-  overflow-y: auto;
-  border-right: 1px solid var(--border);
-  padding: 1.25rem 1rem;
-  background: var(--surface);
-}
-
 /* .bundle-main — right column, no max-width (the grid contains it) */
 .bundle-main {
   grid-area: main;
@@ -231,8 +285,14 @@ a:visited {
 }
 
 h1 {
-  font-size: 1.6rem;
+  font-size: 1.75rem;
+  line-height: 1.25;
   margin: 0 0 0.25rem;
+  overflow-wrap: anywhere;
+}
+h1,
+h2 {
+  text-wrap: balance;
 }
 p.lede {
   color: var(--fg-muted);
@@ -258,6 +318,10 @@ p.crumb {
   color: var(--fg-muted);
   margin: 0 0 1rem;
 }
+p.crumb code {
+  background: none;
+  padding: 0;
+}
 p.crumb a {
   color: var(--accent);
   text-decoration: none;
@@ -278,7 +342,8 @@ ul.qualnames {
   list-style: none;
   padding: 0;
   margin: 0;
-  columns: 2;
+  /* Two columns where they fit, one on a phone. */
+  columns: 2 16rem;
   column-gap: 2rem;
   font-family: var(--mono);
   font-size: 0.85rem;
@@ -286,6 +351,7 @@ ul.qualnames {
 ul.qualnames li {
   padding: 0.1rem 0;
   break-inside: avoid;
+  overflow-wrap: anywhere;
 }
 ul.qualnames a {
   color: var(--accent);
@@ -306,9 +372,12 @@ header.qa-header .kind {
   color: var(--fg-muted);
 }
 header.qa-header h1 {
-  font-size: 1.3rem;
   margin: 0.1rem 0 0.4rem;
-  font-weight: 500;
+}
+/* Qualnames are long and monospace is wide: a step below prose titles. */
+header.qa-header h1:has(> code) {
+  font-size: 1.45rem;
+  font-weight: 600;
 }
 header.qa-header h1 code {
   background: transparent;
@@ -316,6 +385,7 @@ header.qa-header h1 code {
 }
 header.qa-header .source {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 0.8rem;
   color: var(--fg-muted);
 }
@@ -337,11 +407,12 @@ section h2 {
   margin: 0 0 0.75rem;
 }
 
-/* Narrative doc pages use a conventional heading hierarchy — the compact
-   uppercase `section h2` style above is for qualname pages (Parameters,
-   Examples, …) and would make h3/h4 look larger than h2 by default. */
-section.doc-section h2 {
-  font-size: 1.5rem;
+/* Bundle pages use a conventional heading hierarchy, below the page <h1>. The
+   compact uppercase `section h2` style above is for the project and diff
+   pages. */
+.bundle-main section > h2 {
+  font-size: 1.35rem;
+  line-height: 1.3;
   text-transform: none;
   letter-spacing: 0;
   color: var(--fg);
@@ -351,7 +422,7 @@ section.doc-section h2 {
   margin: 1.5rem 0 0.75rem;
 }
 section.doc-section h3 {
-  font-size: 1.2rem;
+  font-size: 1.15rem;
   font-weight: 600;
   color: var(--fg);
   border-bottom: none;
@@ -371,6 +442,12 @@ section.doc-section h6 {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   margin: 0.8rem 0 0.3rem;
+}
+
+/* Keep running text to a readable line length on wide screens; code, tables
+   and signatures still use the full column. */
+.bundle-main .doc-section > :is(p, ul:not(.qualnames), ol, aside, blockquote) {
+  max-width: 48rem;
 }
 
 /* ---------------------------------------------------------------------------
@@ -456,39 +533,52 @@ section.doc-section h6 {
   display: inline;
 }
 
+.sidebar-collapse-cb:focus-visible ~ .sidebar-collapse-label,
+.toc-collapse-cb:focus-visible ~ .toc-collapse-label {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* When collapsed: hide the column contents and shrink the column to a thin
-   rail that still hosts the re-expand button. */
-.bundle-layout:has(.sidebar-collapse-cb:checked) {
-  grid-template-columns: 2rem 1fr;
-}
-.bundle-layout.has-page-toc:has(.sidebar-collapse-cb:checked) {
-  grid-template-columns: 2rem 1fr 15rem;
-}
-.bundle-layout:has(.sidebar-collapse-cb:checked) .bundle-sidebar {
-  display: none;
-}
-.bundle-layout:has(.sidebar-collapse-cb:checked) .sidebar-collapse-label {
-  justify-self: center;
+   rail that still hosts the re-expand button. Scoped to the widths that show
+   the column, so a collapsed sidebar cannot disable the phone drawer. */
+@media (min-width: 900px) {
+  .bundle-layout:has(.sidebar-collapse-cb:checked) {
+    grid-template-columns: 2rem 1fr;
+  }
+  .bundle-layout.has-page-toc:has(.sidebar-collapse-cb:checked) {
+    grid-template-columns: 2rem 1fr 15rem;
+  }
+  .bundle-layout:has(.sidebar-collapse-cb:checked) .bundle-sidebar {
+    display: none;
+  }
+  .bundle-layout:has(.sidebar-collapse-cb:checked) .sidebar-collapse-label {
+    justify-self: center;
+  }
+
+  .bundle-layout.has-page-toc:has(.toc-collapse-cb:checked) {
+    grid-template-columns: 18rem 1fr 2rem;
+  }
+  .bundle-layout.has-page-toc:has(.sidebar-collapse-cb:checked):has(.toc-collapse-cb:checked) {
+    grid-template-columns: 2rem 1fr 2rem;
+  }
+  .bundle-layout:has(.toc-collapse-cb:checked) .page-toc-panel {
+    display: none;
+  }
+  .bundle-layout:has(.toc-collapse-cb:checked) .toc-collapse-label {
+    justify-self: center;
+  }
 }
 
-.bundle-layout.has-page-toc:has(.toc-collapse-cb:checked) {
-  grid-template-columns: 18rem 1fr 2rem;
+/* A toggle whose label is not shown must not be a tab stop either. */
+@media (min-width: 900px) {
+  .sidebar-toggle-cb {
+    display: none;
+  }
 }
-.bundle-layout.has-page-toc:has(.sidebar-collapse-cb:checked):has(.toc-collapse-cb:checked) {
-  grid-template-columns: 2rem 1fr 2rem;
-}
-.bundle-layout:has(.toc-collapse-cb:checked) .page-toc-panel {
-  display: none;
-}
-.bundle-layout:has(.toc-collapse-cb:checked) .toc-collapse-label {
-  justify-self: center;
-}
-
-/* Hide the desktop collapse affordances on narrow viewports — the existing
-   hamburger handles mobile navigation. */
 @media (max-width: 899px) {
-  .sidebar-collapse-label,
-  .toc-collapse-label {
+  .sidebar-collapse-cb,
+  .sidebar-collapse-label {
     display: none;
   }
 }
@@ -510,8 +600,45 @@ section.doc-section h6 {
     grid-template-columns: 18rem 1fr;
     grid-template-areas: "sidebar main";
   }
-  .page-toc-panel {
+  .bundle-layout.has-page-toc:has(.sidebar-collapse-cb:checked) {
+    grid-template-columns: 2rem 1fr;
+  }
+  .page-toc-panel,
+  .toc-collapse-cb,
+  .toc-collapse-label {
     display: none;
+  }
+}
+
+/* Folded "On this page" list, for the widths without the TOC column. */
+.page-toc-inline {
+  display: none;
+  margin: 0 0 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 0.9rem;
+}
+.page-toc-inline summary {
+  padding: 0.6rem 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.page-toc-inline ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0.85rem 0.6rem;
+}
+.page-toc-inline li.is-nested {
+  padding-left: 1rem;
+}
+.page-toc-inline li a {
+  display: block;
+  padding: 0.35rem 0;
+}
+@media (max-width: 1100px) {
+  .page-toc-inline {
+    display: block;
   }
 }
 
@@ -602,9 +729,10 @@ nav.page-toc li.page-toc-level-4 .page-toc-link {
   font-weight: 600;
 }
 .sig-param {
-  /* Keep a parameter's name/annotation/default together when wrapping. */
-  display: flex;
-  align-items: baseline;
+  /* A flex item: keeps name/annotation/default together when wrapping, and
+     wraps inside itself only when one parameter is wider than the line. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .sig-param-name {
   color: var(--fg);
@@ -644,9 +772,6 @@ nav.page-toc li.page-toc-level-4 .page-toc-link {
 /* Page chrome only — IR-node styles live in ir-nodes.css (imported at top). */
 section.backrefs {
   margin: 1.5rem 0;
-}
-section.backrefs ul.qualnames {
-  columns: 2;
 }
 .backref-group {
   margin-top: 0.75rem;
@@ -1104,7 +1229,13 @@ html[data-inline-members] .inline-members-list {
   border-radius: 4px;
   cursor: pointer;
   text-align: left;
-  margin-bottom: 0.75rem;
+  margin-bottom: 1rem;
+  /* Stays reachable while the sidebar scrolls, below the collapse button; the
+     shadow masks the entries passing behind and above it. */
+  position: sticky;
+  top: 0.75rem;
+  z-index: 1;
+  box-shadow: 0 -2rem 0 0.3rem var(--surface);
   transition:
     border-color 0.1s,
     color 0.1s;
@@ -1115,7 +1246,6 @@ html[data-inline-members] .inline-members-list {
 }
 .bundle-search-trigger:disabled {
   cursor: default;
-  opacity: 0.6;
 }
 .bundle-search-trigger-icon {
   font-size: 1rem;
@@ -1266,8 +1396,6 @@ html[data-inline-members] .inline-members-list {
 .sidebar-qualnames {
   font-family: var(--mono);
   font-size: 0.75rem;
-  overflow-y: auto;
-  max-height: 40vh;
 }
 .sidebar-qualnames li {
   padding: 0.1rem 0.25rem;
@@ -1329,8 +1457,20 @@ html[data-inline-members] .inline-members-list {
 .bundle-grid-search {
   margin-bottom: 0.75rem;
 }
-.bundle-grid-search .bundle-search-input {
+.bundle-search-input {
+  width: 100%;
   max-width: 24rem;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.bundle-search-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .bundle-card-grid {
@@ -1441,6 +1581,7 @@ html[data-inline-members] .inline-members-list {
 }
 
 .bundle-card-summary {
+  margin: 0;
   font-size: 0.82rem;
   color: var(--fg-muted);
   line-height: 1.4;
@@ -1835,4 +1976,105 @@ html[data-inline-members] .inline-members-list {
   border-bottom: 1px solid var(--warn-border);
   font-size: 0.9rem;
   color: var(--fg);
+}
+
+/* "Compare versions" form, on the project and diff pages. */
+.diff-picker :is(select, button) {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.75rem;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.diff-picker button {
+  cursor: pointer;
+}
+.diff-picker button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---------------------------------------------------------------------------
+   Phones. Last in the file so it wins over the component rules above.
+--------------------------------------------------------------------------- */
+@media (max-width: 639px) {
+  .site-header {
+    padding: 0 1rem;
+  }
+  .base-main,
+  .bundle-main {
+    padding: 1.25rem 1rem 3rem;
+  }
+  p.lede {
+    margin-bottom: 1.25rem;
+  }
+
+  header.qa-header h1:has(> code) {
+    font-size: 1.25rem;
+  }
+
+  /* Class pages list a hundred members: flow them as chips rather than one
+     per line. */
+  ul.members-toc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  ul.members-toc li {
+    padding: 0;
+  }
+  ul.members-toc code {
+    display: block;
+    padding: 0.3rem 0.5rem;
+  }
+
+  /* iOS zooms the page when a focused field is smaller than 16px. */
+  input:not([type="checkbox"]),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+  .bundle-search-input {
+    max-width: none;
+  }
+  .bundle-search-dialog {
+    width: calc(100vw - 1.5rem);
+    max-width: none;
+    top: 0.75rem;
+  }
+}
+
+/* Finger-sized targets in the drawer and the header. */
+@media (max-width: 899px) {
+  .sidebar-flat,
+  .sidebar-toc,
+  .sidebar-qualnames {
+    font-size: 0.9rem;
+  }
+  .sidebar-list a {
+    padding: 0.35rem 0;
+  }
+  .bundle-search-trigger {
+    top: 0;
+    box-shadow: 0 -0.75rem 0 0.3rem var(--surface);
+    padding: 0.6rem 0.75rem;
+    font-size: 0.9rem;
+  }
+  .settings-menu-trigger {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+  .settings-menu-item,
+  .user-menu-item {
+    padding: 0.6rem 0.65rem;
+    font-size: 0.95rem;
+  }
+  .ds-trigger,
+  .ds-opt {
+    padding: 10px;
+    font-size: 14px;
+  }
 }

@@ -40,6 +40,14 @@ export function qualnameDepth(qa: string): number {
   return d;
 }
 
+/**
+ * `qa` cut after each separator (`pkg.`, `mod:`, `name`), so a heading can
+ * offer line breaks there instead of mid-identifier.
+ */
+export function qualnameParts(qa: string): string[] {
+  return qa.split(/(?<=[.:])/);
+}
+
 /** Ancestors of `qa` from root to `qa` itself (inclusive). */
 export function qualnameAncestors(qa: string): string[] {
   const out: string[] = [];
